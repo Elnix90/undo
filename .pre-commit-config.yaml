@@ -1,4 +1,4 @@
-default_install_hook_types: [ pre-commit, commit-msg ]
+default_install_hook_types: [pre-commit, commit-msg]
 
 repos:
   # Generic hooks
@@ -6,23 +6,24 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
-        args: [ '--markdown-linebreak-ext=md' ]
+        args: ["--markdown-linebreak-ext=md"]
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-xml
       - id: check-merge-conflict
       - id: check-executables-have-shebangs
       - id: mixed-line-ending
-        args: [ '--fix=lf' ]
+        args: ["--fix=lf"]
 
-  # Kotlin lint/format
+  # Rust: formatting
   - repo: local
     hooks:
-      - id: ktlint
-        name: ktlint
-        entry: mise exec -- ktlint
+      - id: rustfmt
+        name: rustfmt
+        entry: mise exec -- cargo fmt --check --
         language: system
-        files: '\.kt$'
+        pass_filenames: false
+        types: [rust]
 
   # Security: secret detection
   - repo: https://github.com/gitleaks/gitleaks
@@ -35,5 +36,5 @@ repos:
     rev: v4.0.0
     hooks:
       - id: conventional-pre-commit
-        stages: [ commit-msg ]
-        args: [ "--verbose", "--strict", "feat", "fix", "chore", "refactor", "perf", "style", "docs", "test", "ci", "build" ]
+        stages: [commit-msg]
+        args: ["--verbose", "--strict", "feat", "fix", "chore", "refactor", "perf", "style", "docs", "test", "ci", "build"]
