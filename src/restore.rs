@@ -118,9 +118,7 @@ fn swap_any(a: &Path, b: &Path) -> io::Result<()> {
 /// Where undo parks things it removes during a replay (created files,
 /// forced directory deletions), keyed by the journal index.
 fn slot(s: &Session, i: usize) -> PathBuf {
-	s.dir
-		.join("data")
-		.join(format!("undo-{i}"))
+	s.dir.join("data").join(format!("undo-{i}"))
 }
 
 /// True if journal index `i` should be touched given the selection.
@@ -130,10 +128,7 @@ fn slot(s: &Session, i: usize) -> PathBuf {
 fn selected(opts: &Options, i: usize) -> bool {
 	match &opts.only {
 		None => true,
-		Some(m) => m
-			.get(&i)
-			.copied()
-			.unwrap_or(false),
+		Some(m) => m.get(&i).copied().unwrap_or(false),
 	}
 }
 
@@ -153,10 +148,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 	let verb = dir.verb();
 
 	// Build the traversal order: undo walks backwards, redo forwards.
-	let mut indices: Vec<usize> = (0..s
-		.entries
-		.len())
-		.collect();
+	let mut indices: Vec<usize> = (0..s.entries.len()).collect();
 	if dir == Direction::Undo {
 		indices.reverse();
 	}
@@ -166,10 +158,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 			continue;
 		}
 		let e = &s.entries[i];
-		let f = |idx: usize| {
-			e.field(idx)
-				.to_string()
-		};
+		let f = |idx: usize| e.field(idx).to_string();
 
 		// `done` is true when the side effect the journal recorded actually
 		// happened here. An entry reports `done = false` when the on-disk
@@ -182,18 +171,14 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 		// follow. In a dry run the caller skips the destructive step.
 		let act = |res: &mut Result| -> bool {
 			if opts.dry_run {
-				res.actions
-					.push(format!("would {verb}: {}", e.describe()));
+				res.actions.push(format!("would {verb}: {}", e.describe()));
 				false
 			} else {
 				true
 			}
 		};
 
-		match e
-			.op
-			.as_str()
-		{
+		match e.op.as_str() {
 			op::CREATE => {
 				if dir == Direction::Undo {
 					if !exists(Path::new(&f(0))) {
@@ -207,8 +192,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 				} else {
 					let parked = slot(s, i);
 					if !exists(&parked) {
-						res.skipped
-							.push(format!("{}: no saved copy to restore", e.describe()));
+						res.skipped.push(format!("{}: no saved copy to restore", e.describe()));
 						continue;
 					}
 					if act(&mut res) {
@@ -220,8 +204,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 			op::UNLINK => {
 				if dir == Direction::Undo {
 					if exists(Path::new(&f(0))) && !opts.force {
-						res.skipped
-							.push(format!("{}: path exists again, use --force to overwrite", e.describe()));
+						res.skipped.push(format!("{}: path exists again, use --force to overwrite", e.describe()));
 						continue;
 					}
 					if act(&mut res) {
@@ -240,8 +223,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 			op::RMLINK => {
 				if dir == Direction::Undo {
 					if exists(Path::new(&f(0))) && !opts.force {
-						res.skipped
-							.push(format!("{}: path exists again, use --force to overwrite", e.describe()));
+						res.skipped.push(format!("{}: path exists again, use --force to overwrite", e.describe()));
 						continue;
 					}
 					if act(&mut res) {
@@ -275,13 +257,11 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 
 				if dir == Direction::Undo {
 					if exists(old_path) && !opts.force {
-						res.skipped
-							.push(format!("{}: original path occupied, use --force to overwrite", e.describe()));
+						res.skipped.push(format!("{}: original path occupied, use --force to overwrite", e.describe()));
 						continue;
 					}
 					if !exists(new_path) {
-						res.skipped
-							.push(format!("{}: moved file is gone", e.describe()));
+						res.skipped.push(format!("{}: moved file is gone", e.describe()));
 						continue;
 					}
 					if act(&mut res) {
@@ -296,13 +276,11 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 					}
 				} else {
 					if !exists(old_path) {
-						res.skipped
-							.push(format!("{}: file to move is gone", e.describe()));
+						res.skipped.push(format!("{}: file to move is gone", e.describe()));
 						continue;
 					}
 					if exists(new_path) && !has_bak && !opts.force {
-						res.skipped
-							.push(format!("{}: target occupied, use --force to overwrite", e.describe()));
+						res.skipped.push(format!("{}: target occupied, use --force to overwrite", e.describe()));
 						continue;
 					}
 					if act(&mut res) {
@@ -322,8 +300,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 				let a = Path::new(&a_str);
 				let b = Path::new(&b_str);
 				if !exists(a) || !exists(b) {
-					res.skipped
-						.push(format!("{}: one side is gone", e.describe()));
+					res.skipped.push(format!("{}: one side is gone", e.describe()));
 					continue;
 				}
 				if !act(&mut res) {
@@ -340,8 +317,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 						match fs::remove_dir(Path::new(&f(0))) {
 							Ok(()) => {}
 							Err(_) if !opts.force => {
-								res.skipped
-									.push(format!("{}: directory not empty, use --force to move it aside", e.describe()));
+								res.skipped.push(format!("{}: directory not empty, use --force to move it aside", e.describe()));
 								continue;
 							}
 							Err(_) => {
@@ -376,8 +352,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 				} else if !exists(Path::new(&f(0))) {
 					done = false;
 				} else if act(&mut res) && fs::remove_dir(Path::new(&f(0))).is_err() {
-					res.skipped
-						.push(format!("{}: directory not empty", e.describe()));
+					res.skipped.push(format!("{}: directory not empty", e.describe()));
 					continue;
 				}
 			}
@@ -390,8 +365,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 					let mode = match u32::from_str_radix(target, 8) {
 						Ok(m) if !target.is_empty() => m,
 						_ => {
-							res.skipped
-								.push(format!("{}: bad mode in journal", e.describe()));
+							res.skipped.push(format!("{}: bad mode in journal", e.describe()));
 							continue;
 						}
 					};
@@ -411,15 +385,13 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 			}
 
 			other => {
-				res.skipped
-					.push(format!("{other}: unknown journal op"));
+				res.skipped.push(format!("{other}: unknown journal op"));
 				continue;
 			}
 		}
 
 		if let Some(e2) = err {
-			res.skipped
-				.push(format!("{}: {}", e.describe(), e2));
+			res.skipped.push(format!("{}: {}", e.describe(), e2));
 			continue;
 		}
 		if done && !opts.dry_run {
@@ -429,12 +401,7 @@ pub fn run(s: &Session, dir: Direction, opts: &Options) -> io::Result<Result> {
 
 	// Selective replays leave the session state alone: the journal stays
 	// consistent either way, and a full undo/redo still works.
-	if !opts.dry_run
-		&& opts
-			.only
-			.is_none()
-		&& res.done > 0
-	{
+	if !opts.dry_run && opts.only.is_none() && res.done > 0 {
 		let mut session = s.clone();
 		let r = if dir == Direction::Undo { session.mark_undone() } else { session.clear_undone() };
 		if let Err(e) = r {
@@ -464,10 +431,7 @@ mod tests {
 	use crate::journal::Entry;
 
 	fn field_str(values: Vec<&str>) -> Vec<String> {
-		values
-			.into_iter()
-			.map(String::from)
-			.collect()
+		values.into_iter().map(String::from).collect()
 	}
 
 	fn test_session(root: &Path, entries: Vec<Entry>) -> Session {
@@ -499,14 +463,7 @@ mod tests {
 			&root,
 			vec![Entry {
 				op: op::UNLINK.to_string(),
-				fields: field_str(vec![
-					victim
-						.to_str()
-						.unwrap(),
-					backup
-						.to_str()
-						.unwrap(),
-				]),
+				fields: field_str(vec![victim.to_str().unwrap(), backup.to_str().unwrap()]),
 			}],
 		);
 
@@ -515,19 +472,13 @@ mod tests {
 		let res = run(&s, Direction::Undo, &Options::default()).unwrap();
 		assert_eq!(res.done, 1);
 		assert_eq!(fs::read_to_string(&victim).unwrap(), "hello");
-		assert!(s
-			.dir
-			.join("undone")
-			.exists());
+		assert!(s.dir.join("undone").exists());
 
 		let res = run(&s, Direction::Redo, &Options::default()).unwrap();
 		assert_eq!(res.done, 1);
 		assert!(!victim.exists());
 		assert!(backup.exists());
-		assert!(!s
-			.dir
-			.join("undone")
-			.exists());
+		assert!(!s.dir.join("undone").exists());
 
 		let _ = fs::remove_dir_all(&root);
 	}
@@ -544,9 +495,7 @@ mod tests {
 			&root,
 			vec![Entry {
 				op: op::CREATE.to_string(),
-				fields: field_str(vec![made
-					.to_str()
-					.unwrap()]),
+				fields: field_str(vec![made.to_str().unwrap()]),
 			}],
 		);
 
@@ -554,18 +503,8 @@ mod tests {
 		assert_eq!(res.done, 1);
 		assert!(!made.exists());
 		// parked in the session's data dir for a later redo
-		assert!(root
-			.join("data")
-			.join("undo-0")
-			.exists());
-		assert_eq!(
-			s.entries[0].describe(),
-			format!(
-				"created   {}",
-				made.to_str()
-					.unwrap()
-			)
-		);
+		assert!(root.join("data").join("undo-0").exists());
+		assert_eq!(s.entries[0].describe(), format!("created   {}", made.to_str().unwrap()));
 
 		let res = run(&s, Direction::Redo, &Options::default()).unwrap();
 		assert_eq!(res.done, 1);
@@ -588,14 +527,7 @@ mod tests {
 			&root,
 			vec![Entry {
 				op: op::UNLINK.to_string(),
-				fields: field_str(vec![
-					victim
-						.to_str()
-						.unwrap(),
-					backup
-						.to_str()
-						.unwrap(),
-				]),
+				fields: field_str(vec![victim.to_str().unwrap(), backup.to_str().unwrap()]),
 			}],
 		);
 		fs::remove_file(&victim).unwrap();
@@ -611,11 +543,7 @@ mod tests {
 		)
 		.unwrap();
 		assert_eq!(res.done, 0);
-		assert_eq!(
-			res.actions
-				.len(),
-			1
-		);
+		assert_eq!(res.actions.len(), 1);
 		assert!(!victim.exists());
 
 		let _ = fs::remove_dir_all(&root);
@@ -636,15 +564,11 @@ mod tests {
 			vec![
 				Entry {
 					op: op::CREATE.to_string(),
-					fields: field_str(vec![a
-						.to_str()
-						.unwrap()]),
+					fields: field_str(vec![a.to_str().unwrap()]),
 				},
 				Entry {
 					op: op::CREATE.to_string(),
-					fields: field_str(vec![b
-						.to_str()
-						.unwrap()]),
+					fields: field_str(vec![b.to_str().unwrap()]),
 				},
 			],
 		);
@@ -665,10 +589,7 @@ mod tests {
 		assert!(!a.exists());
 		assert!(b.exists());
 		// session was not marked undone by a partial replay
-		assert!(!s
-			.dir
-			.join("undone")
-			.exists());
+		assert!(!s.dir.join("undone").exists());
 
 		let _ = fs::remove_dir_all(&root);
 	}

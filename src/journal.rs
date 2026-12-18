@@ -76,10 +76,7 @@ impl Entry {
 	/// makes every call site handle both cases with one helper.
 	#[inline]
 	pub fn field(&self, i: usize) -> &str {
-		self.fields
-			.get(i)
-			.map(String::as_str)
-			.unwrap_or("")
+		self.fields.get(i).map(String::as_str).unwrap_or("")
 	}
 
 	/// Renders a one-line human-readable description of this entry.
@@ -88,10 +85,7 @@ impl Entry {
 	/// preview before an apply.
 	pub fn describe(&self) -> String {
 		let f = |i: usize| self.field(i);
-		match self
-			.op
-			.as_str()
-		{
+		match self.op.as_str() {
 			op::CREATE => format!("{}{}", paint("created   ", Style::new().green()), dim(f(0))),
 			op::UNLINK => format!("{}{}", paint("deleted   ", Style::new().red()), dim(f(0))),
 			op::RMLINK => format!("{}{} (symlink -> {})", paint("deleted   ", Style::new().red()), dim(f(0)), f(1)),
@@ -104,12 +98,7 @@ impl Entry {
 			op::LOST => format!("{}{} (no backup saved)", paint("changed   ", Style::new().yellow()), dim(f(0))),
 			// Anything else is from a newer shim. Show it verbatim so the
 			// operator can still read what happened.
-			other => format!(
-				"{} {}",
-				other,
-				self.fields
-					.join(" ")
-			),
+			other => format!("{} {}", other, self.fields.join(" ")),
 		}
 	}
 }
@@ -122,9 +111,7 @@ impl Entry {
 /// hex digits is copied verbatim, never mistaken for an escape, which
 /// exactly matches how the shim writes fields.
 fn decode(s: &str) -> String {
-	percent_encoding::percent_decode_str(s)
-		.decode_utf8_lossy()
-		.into_owned()
+	percent_encoding::percent_decode_str(s).decode_utf8_lossy().into_owned()
 }
 
 /// Reads and parses a journal file into an ordered list of entries.
@@ -149,9 +136,7 @@ pub fn read(path: &std::path::Path) -> std::io::Result<Vec<Entry>> {
 			continue;
 		}
 		// Split on the tab separator into raw field bytes.
-		let parts: Vec<&[u8]> = line
-			.split(|&b| b == b'\t')
-			.collect();
+		let parts: Vec<&[u8]> = line.split(|&b| b == b'\t').collect();
 		if parts.len() < 2 {
 			continue;
 		}
@@ -160,9 +145,7 @@ pub fn read(path: &std::path::Path) -> std::io::Result<Vec<Entry>> {
 			fields: Vec::with_capacity(parts.len() - 1),
 		};
 		for part in &parts[1..] {
-			entry
-				.fields
-				.push(decode(&String::from_utf8_lossy(part)));
+			entry.fields.push(decode(&String::from_utf8_lossy(part)));
 		}
 		entries.push(entry);
 	}

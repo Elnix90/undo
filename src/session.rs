@@ -64,17 +64,11 @@ pub fn root() -> PathBuf {
 	}
 	if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
 		if !base.is_empty() {
-			return Path::new(&base)
-				.join("undo")
-				.join("sessions");
+			return Path::new(&base).join("undo").join("sessions");
 		}
 	}
 	let home = std::env::var_os("HOME").unwrap_or_default();
-	Path::new(&home)
-		.join(".local")
-		.join("share")
-		.join("undo")
-		.join("sessions")
+	Path::new(&home).join(".local").join("share").join("undo").join("sessions")
 }
 
 /// Reads a single session directory into a [`Session`].
@@ -85,13 +79,7 @@ pub fn root() -> PathBuf {
 /// nothing leaves no journal, and such a session is still listed so it
 /// can be garbage-collected.
 fn load(dir: &Path) -> io::Result<Session> {
-	let id = dir
-		.file_name()
-		.map(|n| {
-			n.to_string_lossy()
-				.into_owned()
-		})
-		.unwrap_or_default();
+	let id = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
 	// Reading the ID from the filename avoids re-canonicalizing the path,
 	// and the ID is the only thing derived from it.
 	let mut s = Session {
@@ -107,9 +95,7 @@ fn load(dir: &Path) -> io::Result<Session> {
 	};
 
 	if let Ok(b) = fs::read(dir.join("cmd")) {
-		s.cmd = String::from_utf8_lossy(&b)
-			.trim()
-			.to_string();
+		s.cmd = String::from_utf8_lossy(&b).trim().to_string();
 	}
 
 	// The `undone` marker's mtime is the fallback timestamp: old sessions
@@ -121,9 +107,7 @@ fn load(dir: &Path) -> io::Result<Session> {
 			s.undone_at = jiff::Timestamp::try_from(modified).ok();
 		}
 		if let Ok(b) = fs::read(dir.join("undone")) {
-			let text = String::from_utf8_lossy(&b)
-				.trim()
-				.to_string();
+			let text = String::from_utf8_lossy(&b).trim().to_string();
 			if let Ok(t) = text.parse::<jiff::Timestamp>() {
 				s.undone_at = Some(t);
 			}
@@ -135,16 +119,11 @@ fn load(dir: &Path) -> io::Result<Session> {
 	}
 
 	if let Ok(b) = fs::read(dir.join("pid")) {
-		s.pid = String::from_utf8_lossy(&b)
-			.trim()
-			.parse()
-			.unwrap_or(0);
+		s.pid = String::from_utf8_lossy(&b).trim().parse().unwrap_or(0);
 	}
 
 	if let Ok(b) = fs::read(dir.join("degraded")) {
-		s.degraded = String::from_utf8_lossy(&b)
-			.trim()
-			.to_string();
+		s.degraded = String::from_utf8_lossy(&b).trim().to_string();
 	}
 
 	if let Ok(entries) = journal::read(&dir.join("journal")) {
@@ -181,18 +160,12 @@ impl Session {
 
 	/// True if the session has any recorded changes.
 	pub fn has_changes(&self) -> bool {
-		!self
-			.entries
-			.is_empty()
+		!self.entries.is_empty()
 	}
 
 	/// Writes the `done` marker, recording that the command finished.
 	pub fn mark_done(&self) -> io::Result<()> {
-		fs::write(
-			self.dir
-				.join("done"),
-			b"",
-		)
+		fs::write(self.dir.join("done"), b"")
 	}
 
 	/// Deletes the session directory and all its backups.
@@ -204,9 +177,7 @@ impl Session {
 	/// destroyed most of it. Renaming takes the whole tree out from under
 	/// the shim in one step.
 	pub fn remove(&self) -> io::Result<()> {
-		let doomed = self
-			.dir
-			.with_extension("removing");
+		let doomed = self.dir.with_extension("removing");
 		// Clean any leftover from a previous interrupted removal, then
 		// park the live tree under the `.removing` name and delete that.
 		let _ = fs::remove_dir_all(&doomed);
@@ -225,11 +196,7 @@ impl Session {
 	/// one of these markers to find the session that was undone last.
 	pub fn mark_undone(&mut self) -> io::Result<()> {
 		let at = jiff::Timestamp::now();
-		fs::write(
-			self.dir
-				.join("undone"),
-			format!("{at}\n"),
-		)?;
+		fs::write(self.dir.join("undone"), format!("{at}\n"))?;
 		self.undone = true;
 		self.undone_at = Some(at);
 		Ok(())
@@ -237,10 +204,7 @@ impl Session {
 
 	/// Flips the session back to the applied state after a redo.
 	pub fn clear_undone(&mut self) -> io::Result<()> {
-		match fs::remove_file(
-			self.dir
-				.join("undone"),
-		) {
+		match fs::remove_file(self.dir.join("undone")) {
 			Ok(()) => {}
 			Err(e) if e.kind() == io::ErrorKind::NotFound => {}
 			Err(e) => return Err(e),
@@ -263,15 +227,9 @@ pub fn list() -> io::Result<Vec<Session>> {
 	match fs::read_dir(&root) {
 		Ok(entries) => {
 			for e in entries.flatten() {
-				let name = e
-					.file_name()
-					.to_string_lossy()
-					.into_owned();
+				let name = e.file_name().to_string_lossy().into_owned();
 				// Skip non-directories and interrupted-removal leftovers.
-				if e.file_type()
-					.map(|t| !t.is_dir())
-					.unwrap_or(true)
-				{
+				if e.file_type().map(|t| !t.is_dir()).unwrap_or(true) {
 					continue;
 				}
 				if name.ends_with(".removing") {
@@ -310,19 +268,14 @@ pub fn get(id: &str) -> io::Result<Session> {
 	let exact = root().join(id);
 	let candidate = load(&exact);
 	if let Ok(s) = candidate {
-		if !s
-			.cmd
-			.is_empty()
-		{
+		if !s.cmd.is_empty() {
 			return Ok(s);
 		}
 	}
 	let all = list()?;
 	let mut match_found: Option<Session> = None;
 	for s in all {
-		if s.id
-			.starts_with(id)
-		{
+		if s.id.starts_with(id) {
 			if match_found.is_some() {
 				return Err(io::Error::new(io::ErrorKind::NotFound, format!("ambiguous prefix {id:?}")));
 			}
@@ -370,8 +323,7 @@ pub fn latest_undone() -> io::Result<Session> {
 			best = Some((s, at));
 		}
 	}
-	best.map(|(s, _)| s)
-		.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "nothing to redo"))
+	best.map(|(s, _)| s).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "nothing to redo"))
 }
 
 /// Makes a fresh session directory for `cmd`, ready for the shim.
@@ -393,9 +345,7 @@ pub fn create(cmd: &str) -> io::Result<Session> {
 	}
 
 	let (id, dir) = loop {
-		let now = SystemTime::now()
-			.duration_since(UNIX_EPOCH)
-			.unwrap_or(Duration::ZERO);
+		let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
 		let id = format!("{}{:06}", now.as_secs(), now.subsec_micros());
 		let dir = root.join(&id);
 		match fs::create_dir(&dir) {
@@ -444,10 +394,7 @@ fn dir_size(dir: &Path) -> u64 {
 	WalkDir::new(dir)
 		.into_iter()
 		.filter_map(|e| e.ok())
-		.filter_map(|e| {
-			e.metadata()
-				.ok()
-		})
+		.filter_map(|e| e.metadata().ok())
 		.filter(|m| m.is_file())
 		.map(|m| m.len())
 		.sum()
@@ -474,9 +421,7 @@ pub fn gc(keep: usize, max_bytes: u64) -> io::Result<usize> {
 		if s.live() {
 			continue;
 		}
-		if s.entries
-			.is_empty()
-		{
+		if s.entries.is_empty() {
 			s.remove()?;
 			removed += 1;
 			continue;
@@ -498,9 +443,7 @@ pub fn gc(keep: usize, max_bytes: u64) -> io::Result<usize> {
 /// Formats a [`SystemTime`] as RFC3339 with nanosecond precision.
 #[cfg(test)]
 fn format_test_time(t: SystemTime) -> String {
-	jiff::Timestamp::try_from(t)
-		.unwrap()
-		.to_string()
+	jiff::Timestamp::try_from(t).unwrap().to_string()
 }
 
 #[cfg(test)]
@@ -511,22 +454,16 @@ mod tests {
 	fn timestamp_round_trips_through_rfc3339() {
 		let t = SystemTime::now();
 		let s = format_test_time(t);
-		let back: jiff::Timestamp = s
-			.parse()
-			.unwrap();
+		let back: jiff::Timestamp = s.parse().unwrap();
 		// nanosecond precision survives the round trip exactly
 		assert_eq!(back, jiff::Timestamp::try_from(t).unwrap());
 	}
 
 	#[test]
 	fn timestamp_parses_a_fixed_stamp() {
-		let t: jiff::Timestamp = "2023-08-14T12:34:56.000000123Z"
-			.parse()
-			.unwrap();
+		let t: jiff::Timestamp = "2023-08-14T12:34:56.000000123Z".parse().unwrap();
 		let sys: SystemTime = t.into();
-		let d = sys
-			.duration_since(UNIX_EPOCH)
-			.unwrap();
+		let d = sys.duration_since(UNIX_EPOCH).unwrap();
 		assert_eq!(d.as_secs(), 1_692_016_496);
 		assert_eq!(d.subsec_nanos(), 123);
 	}
@@ -535,25 +472,16 @@ mod tests {
 	fn creates_and_removes_a_session() {
 		let _guard = EnvGuard::new("UNDO_DATA_DIR", std::env::temp_dir().join("undo-sess-test"));
 		let s = create("touch hello.txt").unwrap();
-		assert!(s
-			.dir
-			.join("cmd")
-			.exists());
-		assert!(s
-			.dir
-			.join("data")
-			.exists());
+		assert!(s.dir.join("cmd").exists());
+		assert!(s.dir.join("data").exists());
 		assert!(s.pid > 0);
 
 		let listed = list().unwrap();
 		assert_eq!(listed.len(), 1);
 		assert_eq!(listed[0].id, s.id);
 
-		s.remove()
-			.unwrap();
-		assert!(!s
-			.dir
-			.exists());
+		s.remove().unwrap();
+		assert!(!s.dir.exists());
 	}
 
 	/// Restores an env var on drop so tests do not leak into each other.

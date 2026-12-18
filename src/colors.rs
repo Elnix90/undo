@@ -2,14 +2,12 @@ use owo_colors::{OwoColorize, Stream, Style};
 
 /// Applies `style` to `s` unless color is disabled.
 pub fn paint(s: &str, style: Style) -> String {
-	s.if_supports_color(Stream::Stdout, |text| text.style(style))
-		.to_string()
+	s.if_supports_color(Stream::Stdout, |text| text.style(style)).to_string()
 }
 
 /// Dims a path or field unless color is disabled.
 pub fn dim(s: &str) -> String {
-	s.if_supports_color(Stream::Stdout, |text| text.dimmed())
-		.to_string()
+	s.if_supports_color(Stream::Stdout, |text| text.dimmed()).to_string()
 }
 
 #[cfg(test)]

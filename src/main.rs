@@ -30,9 +30,7 @@ use restore::Options;
 fn main() {
 	// `undo run` takes the rest of argv verbatim, before any flag parsing,
 	// because flags are part of the command being run, not options to undo.
-	let raw: Vec<String> = std::env::args()
-		.skip(1)
-		.collect();
+	let raw: Vec<String> = std::env::args().skip(1).collect();
 	if let Some(argv) = cli::Cli::is_run(&raw) {
 		let code = commands::cmd_run(&argv);
 		std::process::exit(code);

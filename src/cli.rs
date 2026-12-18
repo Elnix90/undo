@@ -113,18 +113,11 @@ impl Cli {
 	/// `run` must receive the rest of argv verbatim (flags and all), so it
 	/// is special-cased before any flag parsing like the Go original does.
 	pub fn is_run(raw: &[String]) -> Option<Vec<String>> {
-		match raw
-			.first()
-			.map(String::as_str)
-		{
+		match raw.first().map(String::as_str) {
 			Some("run") => {
 				let mut rest = raw[1..].to_vec();
 				// `undo run -- cmd...` : drop the explicit separator.
-				if rest
-					.first()
-					.map(String::as_str)
-					== Some("--")
-				{
+				if rest.first().map(String::as_str) == Some("--") {
 					rest.remove(0);
 				}
 				Some(rest)

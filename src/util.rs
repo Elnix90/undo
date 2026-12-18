@@ -8,9 +8,7 @@ use jiff::Timestamp;
 /// year. Out-of-range timestamps render as `?`.
 pub fn format_unix(secs: u64) -> String {
 	match Timestamp::from_second(secs as i64) {
-		Ok(ts) => ts
-			.strftime("%b %e %H:%M:%S")
-			.to_string(),
+		Ok(ts) => ts.strftime("%b %e %H:%M:%S").to_string(),
 		Err(_) => "?".to_string(),
 	}
 }

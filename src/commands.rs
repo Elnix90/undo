@@ -51,11 +51,8 @@ fn read_line(prompt: &str) -> String {
 	write_out(prompt);
 	let _ = io::stdout().flush();
 	let mut line = String::new();
-	let _ = io::stdin()
-		.lock()
-		.read_line(&mut line);
-	line.trim()
-		.to_string()
+	let _ = io::stdin().lock().read_line(&mut line);
+	line.trim().to_string()
 }
 
 fn confirm(prompt: &str) -> bool {
@@ -68,9 +65,7 @@ pub fn cmd_list() {
 	let sessions = session::list().unwrap_or_else(|e| fatal(e));
 	let mut shown = 0;
 	for s in sessions {
-		if s.entries
-			.is_empty()
-		{
+		if s.entries.is_empty() {
 			continue;
 		}
 		shown += 1;
@@ -90,19 +85,12 @@ pub fn cmd_show(id: Option<String>) {
 	session_header(&s);
 	cmd(&s);
 	blank();
-	if !s
-		.degraded
-		.is_empty()
-	{
+	if !s.degraded.is_empty() {
 		line(format!("  ! {}", s.degraded));
 		line("  ! changes after that point were not recorded");
 		blank();
 	}
-	for (i, e) in s
-		.entries
-		.iter()
-		.enumerate()
-	{
+	for (i, e) in s.entries.iter().enumerate() {
 		line(show_entry_line(i, e));
 	}
 	if s.undone {
@@ -145,9 +133,7 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 				#[cfg(unix)]
 				{
 					use std::os::unix::process::ExitStatusExt;
-					128 + st
-						.signal()
-						.unwrap_or(0)
+					128 + st.signal().unwrap_or(0)
 				}
 				#[cfg(not(unix))]
 				{
@@ -163,11 +149,7 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 
 	// Reload to see what the shim recorded.
 	match session::get(&s.id).ok() {
-		Some(fresh)
-			if !fresh
-				.entries
-				.is_empty() =>
-		{
+		Some(fresh) if !fresh.entries.is_empty() => {
 			error_line(format!("undo: captured {}, run 'undo' to revert", changes(&fresh)));
 		}
 		_ => {
@@ -205,9 +187,7 @@ pub fn cmd_purge(yes: bool, force: bool) {
 			error_line(format!("skipped {}: command may still be running (pid {})", short_id(&s.id), s.pid));
 			continue;
 		}
-		if s.remove()
-			.is_ok()
-		{
+		if s.remove().is_ok() {
 			removed += 1;
 		}
 	}
@@ -288,10 +268,7 @@ fn check_store(worst: &mut u8) {
 	// design in both package and installer layouts.
 	match fs::metadata(&root) {
 		Ok(fi) => {
-			let mode = fi
-				.permissions()
-				.mode()
-				& 0o777;
+			let mode = fi.permissions().mode() & 0o777;
 			if mode != 0o700 {
 				let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
 				status("warn", format!("store: {} was mode {mode:o}, now 700", root.display()));
@@ -323,10 +300,7 @@ fn check_hooks_loaded(worst: &mut u8) {
 
 /// Part of `doctor`: capture and restore a canary through the shim.
 fn check_round_trip(worst: &mut u8, shim: &str) {
-	let dir = match std::env::temp_dir()
-		.into_os_string()
-		.into_string()
-	{
+	let dir = match std::env::temp_dir().into_os_string().into_string() {
 		Ok(base) => PathBuf::from(base).join(format!("undo-doctor-{}", std::process::id())),
 		Err(_) => PathBuf::from("/tmp").join(format!("undo-doctor-{}", std::process::id())),
 	};
@@ -357,14 +331,9 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 	// Delete the canary through a shell with the shim armed.
 	let cmd = format!("rm {}", victim.display());
 	let mut sh = Proc::new("/bin/sh");
-	sh.arg("-c")
-		.arg(&cmd)
-		.envs(armed_env(&s.dir, shim));
+	sh.arg("-c").arg(&cmd).envs(armed_env(&s.dir, shim));
 	match sh.output() {
-		Ok(out)
-			if out
-				.status
-				.success() => {}
+		Ok(out) if out.status.success() => {}
 		Ok(out) => {
 			*worst = 2;
 			status("FAIL", format!("capture: rm failed: {}", String::from_utf8_lossy(&out.stderr)));
@@ -380,11 +349,7 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 	}
 	let _ = s.mark_done();
 
-	let entries = journal::read(
-		&s.dir
-			.join("journal"),
-	)
-	.unwrap_or_default();
+	let entries = journal::read(&s.dir.join("journal")).unwrap_or_default();
 	if entries.is_empty() {
 		*worst = 2;
 		status("FAIL", "capture: the shim did not record the deletion");
@@ -434,10 +399,7 @@ pub fn cmd_diff(id: Option<String>) {
 				match session::list() {
 					Ok(all) => all
 						.into_iter()
-						.find(|c| {
-							!c.entries
-								.is_empty()
-						})
+						.find(|c| !c.entries.is_empty())
 						.unwrap_or_else(|| fatal("no such session".to_string())),
 					Err(e) => fatal(e),
 				}
@@ -454,19 +416,13 @@ pub fn cmd_diff(id: Option<String>) {
 	}
 
 	for e in &s.entries {
-		let f = |i: usize| {
-			e.field(i)
-				.to_string()
-		};
+		let f = |i: usize| e.field(i).to_string();
 		line(e.describe());
 		if s.undone {
 			// Backups have been swapped around; sides would lie.
 			continue;
 		}
-		match e
-			.op
-			.as_str()
-		{
+		match e.op.as_str() {
 			journal::op::MOD => content_diff(&f(1), &f(0), &f(0)),
 			journal::op::RENAME => {
 				let bak = f(2);
@@ -499,19 +455,8 @@ fn content_diff(before: &str, after: &str, label: &str) {
 		.arg(after)
 		.output()
 	{
-		Ok(out)
-			if out
-				.status
-				.success() =>
-		{
-			line("    (no content change)")
-		}
-		Ok(out)
-			if out
-				.status
-				.code()
-				== Some(1) =>
-		{
+		Ok(out) if out.status.success() => line("    (no content change)"),
+		Ok(out) if out.status.code() == Some(1) => {
 			write_out(String::from_utf8_lossy(&out.stdout));
 			write_err(String::from_utf8_lossy(&out.stderr));
 		}
@@ -533,12 +478,8 @@ fn parse_selection(input: &str, max: usize) -> Result<HashMap<usize, bool>, Stri
 			Some((a, b)) => (a.trim(), b.trim()),
 			None => (part, part),
 		};
-		let a: usize = lo
-			.parse()
-			.map_err(|_| format!("bad selection {part:?}"))?;
-		let b: usize = hi
-			.parse()
-			.map_err(|_| format!("bad selection {part:?}"))?;
+		let a: usize = lo.parse().map_err(|_| format!("bad selection {part:?}"))?;
+		let b: usize = hi.parse().map_err(|_| format!("bad selection {part:?}"))?;
 		for n in a..=b {
 			if n < 1 || n > max {
 				return Err(format!("{n} is out of range 1-{max}"));
@@ -555,24 +496,13 @@ fn parse_selection(input: &str, max: usize) -> Result<HashMap<usize, bool>, Stri
 /// `undo -i` - pick a session interactively, then cherry-pick entries.
 pub fn cmd_interactive(opts: Options, yes: bool) {
 	let all = session::list().unwrap_or_else(|e| fatal(e));
-	let sessions: Vec<Session> = all
-		.into_iter()
-		.filter(|s| {
-			!s.entries
-				.is_empty()
-		})
-		.collect();
+	let sessions: Vec<Session> = all.into_iter().filter(|s| !s.entries.is_empty()).collect();
 	if sessions.is_empty() {
 		fatal("nothing to undo");
 	}
-	let sessions = &sessions[..sessions
-		.len()
-		.min(15)];
+	let sessions = &sessions[..sessions.len().min(15)];
 
-	for (i, s) in sessions
-		.iter()
-		.enumerate()
-	{
+	for (i, s) in sessions.iter().enumerate() {
 		interactive_row(i, s);
 	}
 
@@ -594,32 +524,19 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 
 	blank();
 	cmd(s);
-	for (i, e) in s
-		.entries
-		.iter()
-		.enumerate()
-	{
+	for (i, e) in s.entries.iter().enumerate() {
 		line(show_entry_line(i, e));
 	}
 
 	let selection = read_line(&format!("\nentries to {verb} (e.g. 1,3-5) [all]: "));
 	let mut opts = opts;
 	if !selection.is_empty() && !selection.eq_ignore_ascii_case("all") {
-		let only = parse_selection(
-			&selection,
-			s.entries
-				.len(),
-		)
-		.unwrap_or_else(|e| fatal(e));
+		let only = parse_selection(&selection, s.entries.len()).unwrap_or_else(|e| fatal(e));
 		opts.only = Some(only);
 		line(format!(
 			"cherry-picking {} of {} entries (session state will not change)",
-			opts.only
-				.as_ref()
-				.unwrap()
-				.len(),
-			s.entries
-				.len()
+			opts.only.as_ref().unwrap().len(),
+			s.entries.len()
 		));
 	}
 
@@ -634,33 +551,12 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 
 fn preview_session(s: &Session, full: bool) {
 	preview_header(s);
-	let shown = if full {
-		s.entries
-			.len()
-	} else {
-		s.entries
-			.len()
-			.min(10)
-	};
-	for (i, e) in s
-		.entries
-		.iter()
-		.take(shown)
-		.enumerate()
-	{
+	let shown = if full { s.entries.len() } else { s.entries.len().min(10) };
+	for (i, e) in s.entries.iter().take(shown).enumerate() {
 		line(show_entry_line(i, e));
 	}
-	if s.entries
-		.len()
-		> shown
-	{
-		line(format!(
-			"  ... and {} more (undo show {})",
-			s.entries
-				.len()
-				- shown,
-			short_id(&s.id)
-		));
+	if s.entries.len() > shown {
+		line(format!("  ... and {} more (undo show {})", s.entries.len() - shown, short_id(&s.id)));
 	}
 }
 
@@ -686,9 +582,7 @@ fn report(res: &restore::Result, opts: &Options, dir: Direction) {
 /// The shared body of `apply` and `redo`: sanity checks, a preview, the
 /// confirmation prompt, then the replay.
 pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
-	if s.entries
-		.is_empty()
-	{
+	if s.entries.is_empty() {
 		fatal("session recorded no changes");
 	}
 	if s.live() && !opts.force {
@@ -696,10 +590,7 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 		// undo is running inside the very session it is being asked to
 		// revert, and the journal is not finished yet.
 		if let Ok(cur) = env::var("UNDO_SESSION") {
-			if cur
-				== s.dir
-					.to_string_lossy()
-			{
+			if cur == s.dir.to_string_lossy() {
 				fatal(
 					"this is the command line you are running right now.\n\
                      undo works on finished commands, so run it on its own line:\n  \
@@ -709,11 +600,7 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 		}
 		fatal(format!("the command may still be running (pid {}); --force to override", s.pid));
 	}
-	if !s
-		.degraded
-		.is_empty()
-		&& dir == Direction::Undo
-	{
+	if !s.degraded.is_empty() && dir == Direction::Undo {
 		error_line(format!(
 			"warning: {}\nwarning: this session is incomplete; changes after that \
              point cannot be reverted",
@@ -803,37 +690,16 @@ fn find_shim() -> Option<String> {
 	let mut candidates: Vec<PathBuf> = Vec::new();
 	if let Ok(exe) = env::current_exe() {
 		if let Some(dir) = exe.parent() {
-			candidates.push(
-				dir.join("..")
-					.join("lib")
-					.join("undo")
-					.join("libundo.so"),
-			);
-			candidates.push(
-				dir.join("..")
-					.join("build")
-					.join("libundo.so"),
-			);
+			candidates.push(dir.join("..").join("lib").join("undo").join("libundo.so"));
+			candidates.push(dir.join("..").join("build").join("libundo.so"));
 		}
 	}
 	if let Ok(home) = env::var("HOME") {
-		candidates.push(
-			Path::new(&home)
-				.join(".local")
-				.join("lib")
-				.join("undo")
-				.join("libundo.so"),
-		);
+		candidates.push(Path::new(&home).join(".local").join("lib").join("undo").join("libundo.so"));
 	}
 	candidates.push(PathBuf::from("/usr/local/lib/undo/libundo.so"));
 	candidates.push(PathBuf::from("/usr/lib/undo/libundo.so"));
-	candidates
-		.into_iter()
-		.find(|c| c.exists())
-		.map(|c| {
-			c.to_string_lossy()
-				.into_owned()
-		})
+	candidates.into_iter().find(|c| c.exists()).map(|c| c.to_string_lossy().into_owned())
 }
 
 /// Builds the environment for a shim-armed child process.
@@ -852,13 +718,7 @@ fn armed_env(session_dir: &Path, shim: &str) -> Vec<(String, String)> {
 				preload_set = true;
 				let keep: Vec<&str> = v
 					.split(':')
-					.filter(|p| {
-						!p.is_empty()
-							&& Path::new(p)
-								.file_name()
-								.map(|n| n != "libundo.so")
-								.unwrap_or(true)
-					})
+					.filter(|p| !p.is_empty() && Path::new(p).file_name().map(|n| n != "libundo.so").unwrap_or(true))
 					.collect();
 				let mut preload = shim.to_string();
 				if !keep.is_empty() {
@@ -874,12 +734,7 @@ fn armed_env(session_dir: &Path, shim: &str) -> Vec<(String, String)> {
 	if !preload_set {
 		env.push(("LD_PRELOAD".to_string(), shim.to_string()));
 	}
-	env.push((
-		"UNDO_SESSION".to_string(),
-		session_dir
-			.to_string_lossy()
-			.into_owned(),
-	));
+	env.push(("UNDO_SESSION".to_string(), session_dir.to_string_lossy().into_owned()));
 	env
 }
 
@@ -908,14 +763,7 @@ mod tests {
 	#[test]
 	fn shim_armed_env_adds_session_and_replaces_preload() {
 		let env = armed_env(Path::new("/sessions/1"), "/shim/libundo.so");
-		let map: HashMap<String, String> = env
-			.iter()
-			.cloned()
-			.collect();
-		assert_eq!(
-			map.get("UNDO_SESSION")
-				.unwrap(),
-			"/sessions/1"
-		);
+		let map: HashMap<String, String> = env.iter().cloned().collect();
+		assert_eq!(map.get("UNDO_SESSION").unwrap(), "/sessions/1");
 	}
 }
