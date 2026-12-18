@@ -1,6 +1,8 @@
 # undo
 
-Undo the filesystem changes made by your last shell command. On Linux,
+![demo](https://raw.githubusercontent.com/Elnix90/undo/main/assets/demo.gif)
+
+Undo the filesystem changes made by your last shell command.
 `undo` uses the shell hook installed with the project to record changes.
 
 ## Quick start
