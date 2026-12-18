@@ -5,15 +5,22 @@ Undo the filesystem changes made by your last shell command. On Linux,
 
 ## Quick start
 
-From a project checkout, run:
+```sh
+curl -fsSL https://raw.githubusercontent.com/Elnix90/undo/main/scripts/install.sh | sh
+```
+
+The installer builds undo and asks before adding its shell hook. Open a new
+shell when it finishes. If you already have a checkout, run:
 
 ```sh
 ./scripts/install.sh
 ```
 
-The installer builds and installs the binary, capture shim, shell hooks, and
-completions from files in this repository. It asks before adding the hook to
-your Bash, Zsh, or Fish configuration. Open a new shell, then try:
+Both commands install the binary, capture shim, shell hooks, and completions.
+The curl command downloads this project's source archive; no files are fetched
+from the original Go project.
+
+Then try:
 
 ```sh
 undo
@@ -44,14 +51,7 @@ completions are bundled locally; installation does not fetch project files.
 ## Development
 
 ```sh
-cargo test --all-targets
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
-tests/install.sh
+mise run check
+mise run install
+mise run uninstall
 ```
-
-See `AGENTS.md` for repository conventions and release steps.
-
-## License
-
-MIT. See `LICENSE`.
