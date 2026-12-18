@@ -21,6 +21,7 @@ mod journal;
 mod restore;
 mod session;
 mod util;
+mod colors;
 
 use clap::Parser;
 use restore::Options;

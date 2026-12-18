@@ -24,6 +24,9 @@
 //! Unknown ops from a newer shim are kept verbatim so older tools degrade
 //! gracefully instead of crashing on a line they cannot classify.
 
+use crate::colors::{dim, paint};
+use owo_colors::Style;
+
 /// A journal operation type, as written by the shim.
 ///
 /// Each variant documents its field layout. The first field is always the
@@ -89,16 +92,16 @@ impl Entry {
 			.op
 			.as_str()
 		{
-			op::CREATE => format!("created   {}", f(0)),
-			op::UNLINK => format!("deleted   {}", f(0)),
-			op::RMLINK => format!("deleted   {} (symlink -> {})", f(0), f(1)),
-			op::MOD => format!("modified  {}", f(0)),
-			op::RENAME => format!("moved     {} -> {}", f(0), f(1)),
-			op::EXCHANGE => format!("swapped   {} <-> {}", f(0), f(1)),
-			op::MKDIR => format!("created   {}/", f(0)),
-			op::RMDIR => format!("deleted   {}/", f(0)),
-			op::CHMOD => format!("mode      {} ({} -> {})", f(0), f(1), f(2)),
-			op::LOST => format!("changed   {} (no backup saved)", f(0)),
+			op::CREATE => format!("{}{}", paint("created   ", Style::new().green()), dim(f(0))),
+			op::UNLINK => format!("{}{}", paint("deleted   ", Style::new().red()), dim(f(0))),
+			op::RMLINK => format!("{}{} (symlink -> {})", paint("deleted   ", Style::new().red()), dim(f(0)), f(1)),
+			op::MOD => format!("{}{}", paint("modified  ", Style::new().yellow()), dim(f(0))),
+			op::RENAME => format!("{}{} -> {}", paint("moved     ", Style::new().magenta()), dim(f(0)), f(1)),
+			op::EXCHANGE => format!("{}{} <-> {}", paint("swapped   ", Style::new().magenta()), f(0), f(1)),
+			op::MKDIR => format!("{}{}/", paint("created   ", Style::new().green()), dim(f(0))),
+			op::RMDIR => format!("{}{}/", paint("deleted   ", Style::new().red()), dim(f(0))),
+			op::CHMOD => format!("{}{} ({} -> {})", paint("mode      ", Style::new().cyan()), dim(f(0)), f(1), f(2)),
+			op::LOST => format!("{}{} (no backup saved)", paint("changed   ", Style::new().yellow()), dim(f(0))),
 			// Anything else is from a newer shim. Show it verbatim so the
 			// operator can still read what happened.
 			other => format!(

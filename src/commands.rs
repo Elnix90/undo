@@ -11,11 +11,14 @@
 //! no interactive menu machinery; `-i` lists numbered sessions and
 //! entries and reuses the same line prompt.
 
+use owo_colors::Style;
+
 use crate::cli::Command;
 use crate::journal;
 use crate::restore::{self, Direction, Options};
 use crate::session::{self, Session};
-use crate::util;
+use crate::util::self;
+use crate::colors::{dim, paint};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -48,11 +51,12 @@ fn env_int(name: &str, def: i64) -> i64 {
 
 /// Truncates a session id for display: `undo` works fine on unique
 /// prefixes, and everything printed stays short enough for a line.
-fn short_id(id: &str) -> &str {
+fn short_id(id: &str) -> String {
+	let mut id = id.trim();
 	if id.len() > 14 {
-		return &id[..14];
+		id = &id[..14];
 	}
-	id
+	paint(id, Style::new().cyan())
 }
 
 /// Reads the first 18 digits of a session id as a Unix timestamp and
@@ -61,10 +65,11 @@ fn when(id: &str) -> String {
 	let sec_part = &id[..id
 		.len()
 		.min(10)];
-	match sec_part.parse::<u64>() {
+	let formatted = match sec_part.parse::<u64>() {
 		Ok(secs) => util::format_unix(secs),
 		Err(_) => "?".to_string(),
-	}
+	};
+	dim(&formatted)
 }
 
 fn read_line(prompt: &str) -> String {
@@ -117,7 +122,8 @@ pub fn cmd_list() {
 			cmd.push_str("...");
 		}
 		println!(
-			"{mark} {}  {}  {:3} changes  {cmd}",
+			"{} {}  {}  {:3} changes  {cmd}",
+			paint(mark, Style::new().yellow()),
 			short_id(&s.id),
 			when(&s.id),
 			s.entries
@@ -605,6 +611,12 @@ fn parse_selection(input: &str, max: usize) -> Result<HashMap<usize, bool>, Stri
 	Ok(sel)
 }
 
+fn changes(s: &Session) -> String {
+	"test".if_supports_colors();
+	let formatted = format!("{} changes", s.entries.len());
+	paint(&formatted, Style::new().green())
+}
+
 /// `undo -i` - pick a session interactively, then cherry-pick entries.
 pub fn cmd_interactive(opts: Options, yes: bool) {
 	let all = session::list().unwrap_or_else(|e| fatal(e));
@@ -635,11 +647,11 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 			cmd.push_str("...");
 		}
 		println!(
-			"{:2} {mark} {}  {:3} changes  {cmd}",
+			"{:2} {mark} {}  {}  {}",
 			i + 1,
 			when(&s.id),
-			s.entries
-				.len()
+			changes(s),
+			dim(&cmd)
 		);
 	}
 

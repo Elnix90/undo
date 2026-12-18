@@ -10,6 +10,7 @@ repository = "https://github.com/Elnix90/undo"
 clap = { version = "4", features = ["derive"] }
 jiff = "0.2"
 libc = "0.2"
+owo-colors = "4"
 percent-encoding = "2"
 walkdir = "2"
 
