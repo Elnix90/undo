@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+
+ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' 0 HUP INT TERM
+
+CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
+RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
+HOME=$TMP/home
+PREFIX=$TMP/prefix
+DESTDIR=$TMP/stage
+BIN=$DESTDIR$PREFIX/bin/undo
+RC=$HOME/.bashrc
+mkdir -p "$HOME" "$TMP/work"
+
+install_once() {
+	printf 'y\n' | CARGO_HOME=$CARGO_HOME RUSTUP_HOME=$RUSTUP_HOME \
+		HOME=$HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
+		"$ROOT/scripts/install.sh" --prefix "$PREFIX"
+}
+
+install_once
+install_once
+
+[ -x "$BIN" ]
+[ -x "$DESTDIR$PREFIX/lib/undo/libundo.so" ]
+[ -f "$DESTDIR$PREFIX/share/undo/undo.bash" ]
+[ -f "$DESTDIR$PREFIX/share/zsh/site-functions/_undo" ]
+[ -f "$DESTDIR$PREFIX/share/bash-completion/completions/undo" ]
+[ -f "$DESTDIR$PREFIX/share/fish/vendor_completions.d/undo.fish" ]
+"$BIN" --version | grep -F -x 'undo 0.1.0' >/dev/null
+[ "$(grep -F -x -c '# added by undo' "$RC")" -eq 1 ]
+[ "$(grep -F -x -c "source \"$PREFIX/share/undo/undo.bash\"" "$RC")" -eq 1 ]
+printf '# keep this user setting\n' >>"$RC"
+
+printf 'before\n' >"$TMP/work/file"
+(
+	cd "$TMP/work"
+	HOME=$HOME XDG_DATA_HOME=$HOME/.local/share "$BIN" run -- sh -c 'printf after > file'
+)
+[ "$(cat "$TMP/work/file")" = after ]
+HOME=$HOME XDG_DATA_HOME=$HOME/.local/share "$BIN" --yes
+[ "$(cat "$TMP/work/file")" = before ]
+
+HOME=$HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
+	"$ROOT/scripts/uninstall.sh" --prefix "$PREFIX"
+HOME=$HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
+	"$ROOT/scripts/uninstall.sh" --prefix "$PREFIX"
+[ ! -e "$BIN" ]
+for file in \
+	lib/undo/libundo.so \
+	share/undo/undo.zsh \
+	share/undo/undo.bash \
+	share/undo/undo.fish \
+	share/zsh/site-functions/_undo \
+	share/bash-completion/completions/undo \
+	share/fish/vendor_completions.d/undo.fish
+do
+	[ ! -e "$DESTDIR$PREFIX/$file" ]
+done
+! grep -F -x -q '# added by undo' "$RC"
+! grep -F -x -q "source \"$PREFIX/share/undo/undo.bash\"" "$RC"
+grep -F -x -q '# keep this user setting' "$RC"
+[ -d "$HOME/.local/share/undo" ]
+
+FISH_HOME=$TMP/fish-home
+FISH_CONFIG=$TMP/fish-config
+FISH_PREFIX=$TMP/fish-prefix
+printf 'y\n' | CARGO_HOME=$CARGO_HOME RUSTUP_HOME=$RUSTUP_HOME \
+	HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG SHELL=/usr/bin/fish \
+	DESTDIR=$DESTDIR "$ROOT/scripts/install.sh" --prefix "$FISH_PREFIX"
+FISH_RC=$FISH_CONFIG/fish/config.fish
+grep -F -x -q "source \"$FISH_PREFIX/share/undo/undo.fish\"" "$FISH_RC"
+HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG DESTDIR=$DESTDIR \
+	"$ROOT/scripts/uninstall.sh" --prefix "$FISH_PREFIX"
+! grep -F -x -q "source \"$FISH_PREFIX/share/undo/undo.fish\"" "$FISH_RC"
+
+echo "tests/install.sh: ok"

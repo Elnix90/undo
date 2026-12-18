@@ -916,10 +916,12 @@ fn find_shim() -> Option<String> {
 /// copy also records the other's backup writes. The returned list is
 /// passed to [`Process::envs`].
 fn armed_env(session_dir: &Path, shim: &str) -> Vec<(String, String)> {
+	let mut preload_set = false;
 	let mut env: Vec<(String, String)> = env::vars()
 		.filter(|(k, _)| k != "UNDO_SESSION")
 		.map(|(k, v)| {
 			if k == "LD_PRELOAD" {
+				preload_set = true;
 				let keep: Vec<&str> = v
 					.split(':')
 					.filter(|p| {
@@ -941,6 +943,9 @@ fn armed_env(session_dir: &Path, shim: &str) -> Vec<(String, String)> {
 			}
 		})
 		.collect();
+	if !preload_set {
+		env.push(("LD_PRELOAD".to_string(), shim.to_string()));
+	}
 	env.push((
 		"UNDO_SESSION".to_string(),
 		session_dir

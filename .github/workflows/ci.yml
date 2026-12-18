@@ -15,6 +15,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-targets
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
 
   build:
     runs-on: ubuntu-latest
@@ -23,3 +25,4 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
+      - run: tests/install.sh
