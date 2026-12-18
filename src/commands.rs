@@ -130,13 +130,7 @@ pub fn cmd_list() {
 			cmd.truncate(57);
 			cmd.push_str("...");
 		}
-		println!(
-			"{} {}  {}  {}  {cmd}",
-			paint(mark, Style::new().yellow()),
-			short_id(&s.id),
-			when(&s.id),
-			changes(&s)
-		);
+		println!("{} {}  {}  {}  {cmd}", paint(mark, Style::new().yellow()), short_id(&s.id), when(&s.id), changes(&s));
 	}
 	if shown == 0 {
 		println!("no sessions recorded (is the shell hook sourced?)");
@@ -230,10 +224,7 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 				.entries
 				.is_empty() =>
 		{
-			eprintln!(
-				"undo: captured {}, run 'undo' to revert",
-				changes(&fresh)
-			);
+			eprintln!("undo: captured {}, run 'undo' to revert", changes(&fresh));
 		}
 		_ => {
 			// Nothing changed; drop the empty session.
@@ -705,12 +696,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 }
 
 fn preview_session(s: &Session, full: bool) {
-	println!(
-		"$ {}  ({}, {})",
-		s.cmd,
-		when(&s.id),
-		changes(s)
-	);
+	println!("$ {}  ({}, {})", s.cmd, when(&s.id), changes(s));
 	let shown = if full {
 		s.entries
 			.len()
