@@ -17,6 +17,13 @@ if [[ -z ${UNDO_LIB-} ]]; then
 fi
 [[ -r ${UNDO_LIB-} ]] || return 0
 
+# Prefer the CLI installed beside this shim when another undo is earlier in PATH.
+_undo_bindir=${UNDO_LIB%/lib/undo/libundo.so}/bin
+if [[ -x $_undo_bindir/undo && $(command -v undo 2>/dev/null) != "$_undo_bindir/undo" ]]; then
+    export PATH="$_undo_bindir${PATH:+:$PATH}"
+fi
+unset _undo_bindir
+
 # backups may hold copies of sensitive files: keep the store private
 mkdir -p -- "$UNDO_DATA_DIR/sessions" 2>/dev/null
 chmod 700 -- "$UNDO_DATA_DIR" "$UNDO_DATA_DIR/sessions" 2>/dev/null

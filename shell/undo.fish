@@ -22,6 +22,12 @@ end
 # needs fish >= 3.4 for top-level return
 test -r "$UNDO_LIB"; or return
 
+# Prefer the CLI installed beside this shim when another undo is earlier in PATH.
+set -l _undo_bindir (string replace -r '/lib/undo/libundo\.so$' '/bin' -- "$UNDO_LIB")
+if test -x "$_undo_bindir/undo"; and test (command -s undo) != "$_undo_bindir/undo"
+    set -gx PATH "$_undo_bindir" $PATH
+end
+
 # backups may hold copies of sensitive files: keep the store private
 command mkdir -p $UNDO_DATA_DIR/sessions 2>/dev/null
 command chmod 700 $UNDO_DATA_DIR $UNDO_DATA_DIR/sessions 2>/dev/null

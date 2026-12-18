@@ -76,6 +76,17 @@ printf 'y\n' | CARGO_HOME=$CARGO_HOME RUSTUP_HOME=$RUSTUP_HOME \
 	DESTDIR=$DESTDIR "$ROOT/scripts/install.sh" --prefix "$FISH_PREFIX"
 FISH_RC=$FISH_CONFIG/fish/config.fish
 grep -F -x -q "source \"$FISH_PREFIX/share/undo/undo.fish\"" "$FISH_RC"
+if command -v fish >/dev/null 2>&1; then
+	mkdir -p "$TMP/old-bin"
+	printf '#!/bin/sh\nexit 0\n' >"$TMP/old-bin/undo"
+	chmod +x "$TMP/old-bin/undo"
+	HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG \
+		UNDO_LIB=$DESTDIR$FISH_PREFIX/lib/undo/libundo.so \
+		PATH=$TMP/old-bin:$DESTDIR$FISH_PREFIX/bin:$PATH \
+		fish --no-config -c "source \"$DESTDIR$FISH_PREFIX/share/undo/undo.fish\"; command -s undo" \
+		>"$TMP/fish-undo-path"
+	[ "$(cat "$TMP/fish-undo-path")" = "$DESTDIR$FISH_PREFIX/bin/undo" ]
+fi
 HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG DESTDIR=$DESTDIR \
 	"$ROOT/scripts/uninstall.sh" --prefix "$FISH_PREFIX"
 ! grep -F -x -q "source \"$FISH_PREFIX/share/undo/undo.fish\"" "$FISH_RC"
