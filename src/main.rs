@@ -21,6 +21,7 @@ mod commands;
 mod journal;
 mod restore;
 mod session;
+mod shared_format;
 mod util;
 
 use clap::Parser;

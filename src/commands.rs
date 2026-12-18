@@ -11,13 +11,11 @@
 //! no interactive menu machinery; `-i` lists numbered sessions and
 //! entries and reuses the same line prompt.
 
-use owo_colors::Style;
-
 use crate::cli::Command;
-use crate::colors::{dim, paint};
 use crate::journal;
 use crate::restore::{self, Direction, Options};
 use crate::session::{self, Session};
+use crate::shared_format::{aborted, blank, changes, cmd, error_line, interactive_row, line, list_row, preview_header, session_header, short_id, show_entry_line, status, write_err, write_out};
 use crate::util;
 use std::collections::HashMap;
 use std::env;
@@ -34,7 +32,7 @@ use std::process::Stdio;
 /// (never) type, so it can be used anywhere a value is expected, e.g.
 /// `let s = session::get(&id).unwrap_or_else(|e| fatal(e));`.
 pub fn fatal(msg: impl std::fmt::Display) -> ! {
-	eprintln!("undo: {msg}");
+	error_line(format!("undo: {msg}"));
 	std::process::exit(1);
 }
 
@@ -49,31 +47,8 @@ fn env_int(name: &str, def: i64) -> i64 {
 	}
 }
 
-/// Truncates a session id for display: `undo` works fine on unique
-/// prefixes, and everything printed stays short enough for a line.
-fn short_id(id: &str) -> String {
-	let mut id = id.trim();
-	if id.len() > 14 {
-		id = &id[..14];
-	}
-	paint(id, Style::new().cyan())
-}
-
-/// Reads the first 18 digits of a session id as a Unix timestamp and
-/// renders them as a clock time; `?` when the id is not a number.
-fn when(id: &str) -> String {
-	let sec_part = &id[..id
-		.len()
-		.min(10)];
-	let formatted = match sec_part.parse::<u64>() {
-		Ok(secs) => util::format_unix(secs),
-		Err(_) => "?".to_string(),
-	};
-	dim(&formatted)
-}
-
 fn read_line(prompt: &str) -> String {
-	print!("{prompt}");
+	write_out(prompt);
 	let _ = io::stdout().flush();
 	let mut line = String::new();
 	let _ = io::stdin()
@@ -88,20 +63,6 @@ fn confirm(prompt: &str) -> bool {
 	a == "y" || a == "yes"
 }
 
-/// `undo list` bodies share this formatter: one line per session.
-fn show_entry_line(i: usize, e: &journal::Entry) -> String {
-	format!("  {:2}  {}", i + 1, e.describe())
-}
-
-fn changes(s: &Session) -> String {
-	let formatted = format!(
-		"{:4} changes",
-		s.entries
-			.len()
-	);
-	paint(&formatted, Style::new().green())
-}
-
 /// `undo list` / `undo show` - print the sessions, newest first.
 pub fn cmd_list() {
 	let sessions = session::list().unwrap_or_else(|e| fatal(e));
@@ -113,27 +74,10 @@ pub fn cmd_list() {
 			continue;
 		}
 		shown += 1;
-		let mark = if s.undone {
-			"u"
-		} else if !s
-			.degraded
-			.is_empty()
-		{
-			"!"
-		} else {
-			" "
-		};
-		let mut cmd = s
-			.cmd
-			.clone();
-		if cmd.len() > 60 {
-			cmd.truncate(57);
-			cmd.push_str("...");
-		}
-		println!("{} {}  {}  {}  {cmd}", paint(mark, Style::new().yellow()), short_id(&s.id), when(&s.id), changes(&s));
+		list_row(&s);
 	}
 	if shown == 0 {
-		println!("no sessions recorded (is the shell hook sourced?)");
+		line("no sessions recorded (is the shell hook sourced?)");
 	}
 }
 
@@ -143,26 +87,26 @@ pub fn cmd_show(id: Option<String>) {
 		Some(id) => session::get(&id).unwrap_or_else(|_| fatal("no such session".to_string())),
 		None => session::latest().unwrap_or_else(|e| fatal(e)),
 	};
-	println!("session {} ({})", short_id(&s.id), when(&s.id));
-	println!("$ {}", s.cmd);
-	println!();
+	session_header(&s);
+	cmd(&s);
+	blank();
 	if !s
 		.degraded
 		.is_empty()
 	{
-		println!("  ! {}", s.degraded);
-		println!("  ! changes after that point were not recorded");
-		println!();
+		line(format!("  ! {}", s.degraded));
+		line("  ! changes after that point were not recorded");
+		blank();
 	}
 	for (i, e) in s
 		.entries
 		.iter()
 		.enumerate()
 	{
-		println!("{}", show_entry_line(i, e));
+		line(show_entry_line(i, e));
 	}
 	if s.undone {
-		println!("\ncurrently undone (undo redo to re-apply)");
+		line("\ncurrently undone (undo redo to re-apply)");
 	}
 }
 
@@ -224,7 +168,7 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 				.entries
 				.is_empty() =>
 		{
-			eprintln!("undo: captured {}, run 'undo' to revert", changes(&fresh));
+			error_line(format!("undo: captured {}, run 'undo' to revert", changes(&fresh)));
 		}
 		_ => {
 			// Nothing changed; drop the empty session.
@@ -240,7 +184,7 @@ pub fn cmd_gc(auto: bool) {
 	let max_bytes = env_int("UNDO_MAX_STORE", 1 << 30) as u64;
 	let removed = session::gc(keep, max_bytes).unwrap_or_else(|e| fatal(e));
 	if !auto {
-		println!("removed {removed} session(s)");
+		line(format!("removed {removed} session(s)"));
 	}
 }
 
@@ -248,17 +192,17 @@ pub fn cmd_gc(auto: bool) {
 pub fn cmd_purge(yes: bool, force: bool) {
 	let sessions = session::list().unwrap_or_else(|e| fatal(e));
 	if sessions.is_empty() {
-		println!("store is already empty");
+		line("store is already empty");
 		return;
 	}
 	if !yes && !confirm(&format!("delete {} session(s) and every stored backup? [y/N] ", sessions.len())) {
-		println!("aborted");
+		aborted();
 		return;
 	}
 	let mut removed = 0;
 	for s in sessions {
 		if s.live() && !force {
-			eprintln!("skipped {}: command may still be running (pid {})", short_id(&s.id), s.pid);
+			error_line(format!("skipped {}: command may still be running (pid {})", short_id(&s.id), s.pid));
 			continue;
 		}
 		if s.remove()
@@ -267,7 +211,7 @@ pub fn cmd_purge(yes: bool, force: bool) {
 			removed += 1;
 		}
 	}
-	println!("purged {removed} session(s)");
+	line(format!("purged {removed} session(s)"));
 }
 
 /// `undo doctor` - check the install and run a live self-test.
@@ -278,8 +222,8 @@ pub fn cmd_purge(yes: bool, force: bool) {
 /// created, deleted through an armed `sh`, then restored, proving the
 /// whole capture/restore loop works end to end.
 pub fn cmd_doctor() {
-	println!("undo doctor");
-	println!();
+	line("undo doctor");
+	blank();
 
 	let mut worst = 0u8; // 0 ok, 1 warn, 2 fail
 
@@ -287,11 +231,11 @@ pub fn cmd_doctor() {
 	let shim = find_shim();
 	match &shim {
 		Some(p) => {
-			println!("[ok  ] shim: {p}");
+			status("ok  ", format!("shim: {p}"));
 		}
 		None => {
 			worst = 2;
-			println!("[FAIL] shim: libundo.so not found; set UNDO_LIB or reinstall");
+			status("FAIL", "libundo.so not found; set UNDO_LIB or reinstall");
 		}
 	}
 
@@ -306,17 +250,17 @@ pub fn cmd_doctor() {
 		check_round_trip(&mut worst, shim);
 	}
 
-	println!();
+	blank();
 	match worst {
 		0 => {
-			println!("all good. try it, one command per line:");
-			println!("  touch x");
-			println!("  rm x");
-			println!("  undo");
+			line("all good. try it, one command per line:");
+			line("  touch x");
+			line("  rm x");
+			line("  undo");
 		}
-		1 => println!("usable, with warnings above."),
+		1 => line("usable, with warnings above."),
 		_ => {
-			println!("not working yet. fix the FAIL lines above.");
+			line("not working yet. fix the FAIL lines above.");
 			std::process::exit(1);
 		}
 	}
@@ -328,13 +272,13 @@ fn check_store(worst: &mut u8) {
 	let root = session::root();
 	if let Err(e) = fs::create_dir_all(&root) {
 		*worst = 2;
-		println!("[FAIL] store: {e}");
+		status("FAIL", format!("store: {e}"));
 		return;
 	}
 	let probe = root.join(".doctor-probe");
 	if let Err(e) = fs::write(&probe, b"x") {
 		*worst = 2;
-		println!("[FAIL] store: not writable: {e}");
+		status("FAIL", format!("store: not writable: {e}"));
 		return;
 	}
 	let _ = fs::remove_file(&probe);
@@ -350,14 +294,14 @@ fn check_store(worst: &mut u8) {
 				& 0o777;
 			if mode != 0o700 {
 				let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
-				println!("[warn] store: {} was mode {mode:o}, now 700", root.display());
+				status("warn", format!("store: {} was mode {mode:o}, now 700", root.display()));
 			} else {
-				println!("[ok  ] store: {}", root.display());
+				status("ok  ", format!("store: {}", root.display()));
 			}
 		}
 		Err(_) => {
 			*worst = 2;
-			println!("[FAIL] store: could not stat {}", root.display());
+			status("FAIL", format!("store: could not stat {}", root.display()));
 		}
 	}
 }
@@ -366,12 +310,12 @@ fn check_store(worst: &mut u8) {
 fn check_hooks_loaded(worst: &mut u8) {
 	match env::var("UNDO_HOOK") {
 		Ok(shell) => {
-			println!("[ok  ] hook: active in this shell ({shell})");
+			status("ok  ", format!("hook: active in this shell ({shell})"));
 		}
 		Err(_) => {
-			println!("[warn] hook: NOT active in this shell, so nothing is being");
-			println!("       recorded.  add one line to your shell rc, then open a");
-			println!("       new terminal:  echo 'source <hooks>/undo.zsh'  >> ~/.zshrc");
+			status("warn", "hook: NOT active in this shell, so nothing is being");
+			line("       recorded.  add one line to your shell rc, then open a");
+			line("       new terminal:  echo 'source <hooks>/undo.zsh'  >> ~/.zshrc");
 			*worst = (*worst).max(1);
 		}
 	}
@@ -389,7 +333,7 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 	let _ = fs::remove_dir_all(&dir);
 	if let Err(e) = fs::create_dir_all(&dir) {
 		*worst = 2;
-		println!("[FAIL] round trip: {e}");
+		status("FAIL", format!("round trip: {e}"));
 		return;
 	}
 
@@ -397,7 +341,7 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 	const BODY: &str = "undo doctor canary\n";
 	if let Err(e) = fs::write(&victim, BODY) {
 		*worst = 2;
-		println!("[FAIL] round trip: {e}");
+		status("FAIL", format!("round trip: {e}"));
 		return;
 	}
 
@@ -405,7 +349,7 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 		Ok(s) => s,
 		Err(e) => {
 			*worst = 2;
-			println!("[FAIL] round trip: {e}");
+			status("FAIL", format!("round trip: {e}"));
 			return;
 		}
 	};
@@ -423,13 +367,13 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 				.success() => {}
 		Ok(out) => {
 			*worst = 2;
-			println!("[FAIL] capture: rm failed: {}", String::from_utf8_lossy(&out.stderr));
+			status("FAIL", format!("capture: rm failed: {}", String::from_utf8_lossy(&out.stderr)));
 			let _ = s.remove();
 			return;
 		}
 		Err(e) => {
 			*worst = 2;
-			println!("[FAIL] capture: {e}");
+			status("FAIL", format!("capture: {e}"));
 			let _ = s.remove();
 			return;
 		}
@@ -443,11 +387,11 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 	.unwrap_or_default();
 	if entries.is_empty() {
 		*worst = 2;
-		println!("[FAIL] capture: the shim did not record the deletion");
+		status("FAIL", "capture: the shim did not record the deletion");
 		let _ = s.remove();
 		return;
 	}
-	println!("[ok  ] capture: {} change recorded", entries.len());
+	status("ok  ", format!("capture: {} change recorded", entries.len()));
 
 	// Reload and restore.
 	let fresh = session::get(&s.id).unwrap_or(s);
@@ -456,23 +400,23 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 		Ok(res) if res.done > 0 => {}
 		Ok(_) => {
 			*worst = 2;
-			println!("[FAIL] restore: nothing was restored");
+			status("FAIL", "restore: nothing was restored");
 			let _ = fresh.remove();
 			return;
 		}
 		Err(e) => {
 			*worst = 2;
-			println!("[FAIL] restore: {e}");
+			status("FAIL", format!("restore: {e}"));
 			let _ = fresh.remove();
 			return;
 		}
 	}
 
 	match fs::read_to_string(&victim) {
-		Ok(got) if got == BODY => println!("[ok  ] restore: canary recovered intact"),
+		Ok(got) if got == BODY => status("ok  ", "restore: canary recovered intact"),
 		_ => {
 			*worst = 2;
-			println!("[FAIL] restore: canary not restored to its original contents");
+			status("FAIL", "restore: canary not restored to its original contents");
 		}
 	}
 	let _ = fresh.remove();
@@ -501,12 +445,12 @@ pub fn cmd_diff(id: Option<String>) {
 		},
 	};
 
-	println!("session {} ({})", short_id(&s.id), when(&s.id));
-	println!("$ {}", s.cmd);
-	println!();
+	session_header(&s);
+	cmd(&s);
+	blank();
 	if s.undone {
-		println!("session is currently undone; describing the original changes");
-		println!();
+		line("session is currently undone; describing the original changes");
+		blank();
 	}
 
 	for e in &s.entries {
@@ -514,7 +458,7 @@ pub fn cmd_diff(id: Option<String>) {
 			e.field(i)
 				.to_string()
 		};
-		println!("{}", e.describe());
+		line(e.describe());
 		if s.undone {
 			// Backups have been swapped around; sides would lie.
 			continue;
@@ -527,13 +471,13 @@ pub fn cmd_diff(id: Option<String>) {
 			journal::op::RENAME => {
 				let bak = f(2);
 				if !bak.is_empty() && bak != "-" {
-					println!("  overwrote the previous content of {}:", f(1));
+					line(format!("  overwrote the previous content of {}:", f(1)));
 					content_diff(&bak, &f(1), &f(1));
 				}
 			}
 			journal::op::UNLINK => {
 				if let Ok(fi) = fs::metadata(f(1)) {
-					println!("    ({} saved in backup)", util::human_size(fi.len()));
+					line(format!("    ({} saved in backup)", util::human_size(fi.len())));
 				}
 			}
 			_ => {}
@@ -560,7 +504,7 @@ fn content_diff(before: &str, after: &str, label: &str) {
 				.status
 				.success() =>
 		{
-			println!("    (no content change)")
+			line("    (no content change)")
 		}
 		Ok(out)
 			if out
@@ -568,11 +512,11 @@ fn content_diff(before: &str, after: &str, label: &str) {
 				.code()
 				== Some(1) =>
 		{
-			print!("{}", String::from_utf8_lossy(&out.stdout));
-			eprint!("{}", String::from_utf8_lossy(&out.stderr));
+			write_out(String::from_utf8_lossy(&out.stdout));
+			write_err(String::from_utf8_lossy(&out.stderr));
 		}
-		Ok(_) => println!("    (could not diff)"),
-		Err(_) => println!("    (diff not available)"),
+		Ok(_) => line("    (could not diff)"),
+		Err(_) => line("    (diff not available)"),
 	}
 }
 
@@ -629,15 +573,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 		.iter()
 		.enumerate()
 	{
-		let mark = if s.undone { "u" } else { " " };
-		let mut cmd = s
-			.cmd
-			.clone();
-		if cmd.len() > 55 {
-			cmd.truncate(52);
-			cmd.push_str("...");
-		}
-		println!("{:2} {mark} {}  {}  {}", i + 1, when(&s.id), changes(s), dim(&cmd));
+		interactive_row(i, s);
 	}
 
 	let choice = read_line("\nsession [1]: ");
@@ -653,16 +589,17 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 
 	let (dir, verb) = if s.undone { (Direction::Redo, "re-apply") } else { (Direction::Undo, "revert") };
 	if s.undone {
-		println!("\nthis session is undone; selecting it will re-apply the changes");
+		line("\nthis session is undone; selecting it will re-apply the changes");
 	}
 
-	println!("\n$ {}", s.cmd);
+	blank();
+	cmd(s);
 	for (i, e) in s
 		.entries
 		.iter()
 		.enumerate()
 	{
-		println!("{}", show_entry_line(i, e));
+		line(show_entry_line(i, e));
 	}
 
 	let selection = read_line(&format!("\nentries to {verb} (e.g. 1,3-5) [all]: "));
@@ -675,7 +612,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 		)
 		.unwrap_or_else(|e| fatal(e));
 		opts.only = Some(only);
-		println!(
+		line(format!(
 			"cherry-picking {} of {} entries (session state will not change)",
 			opts.only
 				.as_ref()
@@ -683,11 +620,11 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 				.len(),
 			s.entries
 				.len()
-		);
+		));
 	}
 
 	if !opts.dry_run && !yes && !confirm(&format!("{verb}? [y/N] ")) {
-		println!("aborted");
+		aborted();
 		return;
 	}
 
@@ -696,7 +633,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 }
 
 fn preview_session(s: &Session, full: bool) {
-	println!("$ {}  ({}, {})", s.cmd, when(&s.id), changes(s));
+	preview_header(s);
 	let shown = if full {
 		s.entries
 			.len()
@@ -711,38 +648,38 @@ fn preview_session(s: &Session, full: bool) {
 		.take(shown)
 		.enumerate()
 	{
-		println!("{}", show_entry_line(i, e));
+		line(show_entry_line(i, e));
 	}
 	if s.entries
 		.len()
 		> shown
 	{
-		println!(
+		line(format!(
 			"  ... and {} more (undo show {})",
 			s.entries
 				.len()
 				- shown,
 			short_id(&s.id)
-		);
+		));
 	}
 }
 
 fn report(res: &restore::Result, opts: &Options, dir: Direction) {
 	if opts.dry_run {
-		println!();
+		blank();
 		for a in &res.actions {
-			println!("{a}");
+			line(a);
 		}
 	}
 	for w in &res.skipped {
-		eprintln!("skipped: {w}");
+		error_line(format!("skipped: {w}"));
 	}
 	if !opts.dry_run {
 		let verb = match dir {
 			Direction::Undo => "restored",
 			Direction::Redo => "re-applied",
 		};
-		println!("{verb} {} change(s)", res.done);
+		line(format!("{verb} {} change(s)", res.done));
 	}
 }
 
@@ -777,11 +714,11 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 		.is_empty()
 		&& dir == Direction::Undo
 	{
-		eprintln!(
+		error_line(format!(
 			"warning: {}\nwarning: this session is incomplete; changes after that \
              point cannot be reverted",
 			s.degraded
-		);
+		));
 	}
 	if dir == Direction::Undo && s.undone {
 		fatal(format!("session was already undone (undo redo {} to re-apply)", short_id(&s.id)));
@@ -798,7 +735,7 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 			Direction::Redo => "\nre-apply this? [y/N] ",
 		};
 		if !confirm(prompt) {
-			println!("aborted");
+			aborted();
 			return;
 		}
 	}
@@ -980,16 +917,5 @@ mod tests {
 				.unwrap(),
 			"/sessions/1"
 		);
-	}
-
-	#[test]
-	fn when_handles_bad_ids() {
-		assert_eq!(when("not a number"), "?");
-	}
-
-	#[test]
-	fn short_id_truncates_long_ids() {
-		assert_eq!(short_id("12345678901234"), "12345678901234");
-		assert_eq!(short_id("12345678901234567890"), "12345678901234");
 	}
 }
