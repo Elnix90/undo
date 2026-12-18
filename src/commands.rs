@@ -14,11 +14,11 @@
 use owo_colors::Style;
 
 use crate::cli::Command;
+use crate::colors::{dim, paint};
 use crate::journal;
 use crate::restore::{self, Direction, Options};
 use crate::session::{self, Session};
-use crate::util::self;
-use crate::colors::{dim, paint};
+use crate::util;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -612,8 +612,11 @@ fn parse_selection(input: &str, max: usize) -> Result<HashMap<usize, bool>, Stri
 }
 
 fn changes(s: &Session) -> String {
-	"test".if_supports_colors();
-	let formatted = format!("{} changes", s.entries.len());
+	let formatted = format!(
+		"{} changes",
+		s.entries
+			.len()
+	);
 	paint(&formatted, Style::new().green())
 }
 
@@ -646,13 +649,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 			cmd.truncate(52);
 			cmd.push_str("...");
 		}
-		println!(
-			"{:2} {mark} {}  {}  {}",
-			i + 1,
-			when(&s.id),
-			changes(s),
-			dim(&cmd)
-		);
+		println!("{:2} {mark} {}  {}  {}", i + 1, when(&s.id), changes(s), dim(&cmd));
 	}
 
 	let choice = read_line("\nsession [1]: ");

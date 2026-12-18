@@ -16,12 +16,12 @@
 //! session can be undone and re-applied as many times as you like.
 
 mod cli;
+mod colors;
 mod commands;
 mod journal;
 mod restore;
 mod session;
 mod util;
-mod colors;
 
 use clap::Parser;
 use restore::Options;
