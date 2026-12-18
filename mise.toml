@@ -1,3 +1,6 @@
+[tools]
+pre-commit = "latest"
+
 [tasks.build]
 run = "cargo build --release --locked"
 description = "Build the CLI"
@@ -52,3 +55,10 @@ description = "Remove undo and its shell hook"
 [tasks.clean]
 run = "cargo clean"
 description = "Remove build artifacts"
+
+[tasks.setup-hooks]
+run = "pre-commit install && pre-commit install --hook-type commit-msg && mise use pre-commit"
+description = "Install git hooks (pre-commit + commit-msg)"
+
+[hooks]
+postinstall = "mise setup-hooks"
