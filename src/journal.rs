@@ -90,10 +90,10 @@ impl Entry {
 			op::UNLINK => format!("{}{}", paint("deleted   ", Style::new().red()), dim(f(0))),
 			op::RMLINK => format!("{}{} (symlink -> {})", paint("deleted   ", Style::new().red()), dim(f(0)), f(1)),
 			op::MOD => format!("{}{}", paint("modified  ", Style::new().yellow()), dim(f(0))),
-			op::RENAME => format!("{}{} -> {}", paint("moved     ", Style::new().magenta()), dim(f(0)), f(1)),
+			op::RENAME => format!("{}{}{}{}", paint("moved     ", Style::new().magenta()), dim(f(0)), dim(" -> "), dim(f(1))),
 			op::EXCHANGE => format!("{}{} <-> {}", paint("swapped   ", Style::new().magenta()), f(0), f(1)),
-			op::MKDIR => format!("{}{}/", paint("created   ", Style::new().green()), dim(f(0))),
-			op::RMDIR => format!("{}{}/", paint("deleted   ", Style::new().red()), dim(f(0))),
+			op::MKDIR => format!("{}{}{}", paint("created   ", Style::new().green()), dim(f(0)), dim("/")),
+			op::RMDIR => format!("{}{}{}", paint("deleted   ", Style::new().red()), dim(f(0)), dim("/")),
 			op::CHMOD => format!("{}{} ({} -> {})", paint("mode      ", Style::new().cyan()), dim(f(0)), f(1), f(2)),
 			op::LOST => format!("{}{} (no backup saved)", paint("changed   ", Style::new().yellow()), dim(f(0))),
 			// Anything else is from a newer shim. Show it verbatim so the

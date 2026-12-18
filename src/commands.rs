@@ -13,9 +13,13 @@
 
 use crate::cli::Command;
 use crate::journal;
+use crate::presentation::messages::{command_running, more_lines, session_already_undone};
+use crate::presentation::prompts::{interactive_prompt, revert_prompt};
+use crate::presentation::shared_format::{
+	aborted, blank, capture_report, entry_line, error_line, interactive_row, line, list_row, preview_header, session_header, show_cmd, status, write_err, write_out,
+};
 use crate::restore::{self, Direction, Options};
 use crate::session::{self, Session};
-use crate::shared_format::{aborted, blank, changes, cmd, error_line, interactive_row, line, list_row, preview_header, session_header, short_id, show_entry_line, status, write_err, write_out};
 use crate::util;
 use std::collections::HashMap;
 use std::env;
@@ -47,7 +51,7 @@ fn env_int(name: &str, def: i64) -> i64 {
 	}
 }
 
-fn read_line(prompt: &str) -> String {
+fn read_line(prompt: String) -> String {
 	write_out(prompt);
 	let _ = io::stdout().flush();
 	let mut line = String::new();
@@ -55,7 +59,7 @@ fn read_line(prompt: &str) -> String {
 	line.trim().to_string()
 }
 
-fn confirm(prompt: &str) -> bool {
+fn confirm(prompt: String) -> bool {
 	let a = read_line(prompt).to_lowercase();
 	a == "y" || a == "yes"
 }
@@ -83,7 +87,7 @@ pub fn cmd_show(id: Option<String>) {
 		None => session::latest().unwrap_or_else(|e| fatal(e)),
 	};
 	session_header(&s);
-	cmd(&s);
+	show_cmd(&s);
 	blank();
 	if !s.degraded.is_empty() {
 		line(format!("  ! {}", s.degraded));
@@ -91,7 +95,7 @@ pub fn cmd_show(id: Option<String>) {
 		blank();
 	}
 	for (i, e) in s.entries.iter().enumerate() {
-		line(show_entry_line(i, e));
+		entry_line(i, e);
 	}
 	if s.undone {
 		line("\ncurrently undone (undo redo to re-apply)");
@@ -150,7 +154,7 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 	// Reload to see what the shim recorded.
 	match session::get(&s.id).ok() {
 		Some(fresh) if !fresh.entries.is_empty() => {
-			error_line(format!("undo: captured {}, run 'undo' to revert", changes(&fresh)));
+			capture_report(&fresh);
 		}
 		_ => {
 			// Nothing changed; drop the empty session.
@@ -177,14 +181,14 @@ pub fn cmd_purge(yes: bool, force: bool) {
 		line("store is already empty");
 		return;
 	}
-	if !yes && !confirm(&format!("delete {} session(s) and every stored backup? [y/N] ", sessions.len())) {
+	if !yes && !confirm(format!("delete {} session(s) and every stored backup? [y/N] ", sessions.len())) {
 		aborted();
 		return;
 	}
 	let mut removed = 0;
 	for s in sessions {
 		if s.live() && !force {
-			error_line(format!("skipped {}: command may still be running (pid {})", short_id(&s.id), s.pid));
+			command_running(&s);
 			continue;
 		}
 		if s.remove().is_ok() {
@@ -408,7 +412,7 @@ pub fn cmd_diff(id: Option<String>) {
 	};
 
 	session_header(&s);
-	cmd(&s);
+	show_cmd(&s);
 	blank();
 	if s.undone {
 		line("session is currently undone; describing the original changes");
@@ -506,7 +510,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 		interactive_row(i, s);
 	}
 
-	let choice = read_line("\nsession [1]: ");
+	let choice = read_line(interactive_prompt());
 	let idx: usize = if choice.is_empty() {
 		1
 	} else {
@@ -523,12 +527,12 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 	}
 
 	blank();
-	cmd(s);
+	show_cmd(s);
 	for (i, e) in s.entries.iter().enumerate() {
-		line(show_entry_line(i, e));
+		entry_line(i, e);
 	}
 
-	let selection = read_line(&format!("\nentries to {verb} (e.g. 1,3-5) [all]: "));
+	let selection = read_line(format!("\nentries to {verb} (e.g. 1,3-5) [all]: "));
 	let mut opts = opts;
 	if !selection.is_empty() && !selection.eq_ignore_ascii_case("all") {
 		let only = parse_selection(&selection, s.entries.len()).unwrap_or_else(|e| fatal(e));
@@ -540,7 +544,7 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 		));
 	}
 
-	if !opts.dry_run && !yes && !confirm(&format!("{verb}? [y/N] ")) {
+	if !opts.dry_run && !yes && !confirm(format!("{verb}? [y/N] ")) {
 		aborted();
 		return;
 	}
@@ -553,10 +557,10 @@ fn preview_session(s: &Session, full: bool) {
 	preview_header(s);
 	let shown = if full { s.entries.len() } else { s.entries.len().min(10) };
 	for (i, e) in s.entries.iter().take(shown).enumerate() {
-		line(show_entry_line(i, e));
+		entry_line(i, e);
 	}
 	if s.entries.len() > shown {
-		line(format!("  ... and {} more (undo show {})", s.entries.len() - shown, short_id(&s.id)));
+		more_lines(s, shown);
 	}
 }
 
@@ -608,7 +612,7 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 		));
 	}
 	if dir == Direction::Undo && s.undone {
-		fatal(format!("session was already undone (undo redo {} to re-apply)", short_id(&s.id)));
+		session_already_undone(&s)
 	}
 	if dir == Direction::Redo && !s.undone {
 		fatal("session is not undone, nothing to redo");
@@ -617,10 +621,7 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 	preview_session(&s, opts.dry_run);
 
 	if !opts.dry_run && !yes {
-		let prompt = match dir {
-			Direction::Undo => "\nrevert this? [y/N] ",
-			Direction::Redo => "\nre-apply this? [y/N] ",
-		};
+		let prompt = revert_prompt(&dir);
 		if !confirm(prompt) {
 			aborted();
 			return;

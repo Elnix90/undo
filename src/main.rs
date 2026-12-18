@@ -19,9 +19,9 @@ mod cli;
 mod colors;
 mod commands;
 mod journal;
+mod presentation;
 mod restore;
 mod session;
-mod shared_format;
 mod util;
 
 use clap::Parser;
