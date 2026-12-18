@@ -40,6 +40,10 @@ run = "./scripts/install.sh"
 interactive = true
 description = "Build and install undo"
 
+[tasks.run]
+depends = ["install"]
+description = "Install undo and configure the current shell"
+
 [tasks.uninstall]
 run = "./scripts/uninstall.sh"
 interactive = true
