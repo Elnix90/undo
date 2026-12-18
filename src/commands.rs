@@ -93,6 +93,15 @@ fn show_entry_line(i: usize, e: &journal::Entry) -> String {
 	format!("  {:2}  {}", i + 1, e.describe())
 }
 
+fn changes(s: &Session) -> String {
+	let formatted = format!(
+		"{:4} changes",
+		s.entries
+			.len()
+	);
+	paint(&formatted, Style::new().green())
+}
+
 /// `undo list` / `undo show` - print the sessions, newest first.
 pub fn cmd_list() {
 	let sessions = session::list().unwrap_or_else(|e| fatal(e));
@@ -122,12 +131,11 @@ pub fn cmd_list() {
 			cmd.push_str("...");
 		}
 		println!(
-			"{} {}  {}  {:3} changes  {cmd}",
+			"{} {}  {}  {}  {cmd}",
 			paint(mark, Style::new().yellow()),
 			short_id(&s.id),
 			when(&s.id),
-			s.entries
-				.len()
+			changes(&s)
 		);
 	}
 	if shown == 0 {
@@ -223,10 +231,8 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 				.is_empty() =>
 		{
 			eprintln!(
-				"undo: captured {} change(s), run 'undo' to revert",
-				fresh
-					.entries
-					.len()
+				"undo: captured {}, run 'undo' to revert",
+				changes(&fresh)
 			);
 		}
 		_ => {
@@ -611,15 +617,6 @@ fn parse_selection(input: &str, max: usize) -> Result<HashMap<usize, bool>, Stri
 	Ok(sel)
 }
 
-fn changes(s: &Session) -> String {
-	let formatted = format!(
-		"{} changes",
-		s.entries
-			.len()
-	);
-	paint(&formatted, Style::new().green())
-}
-
 /// `undo -i` - pick a session interactively, then cherry-pick entries.
 pub fn cmd_interactive(opts: Options, yes: bool) {
 	let all = session::list().unwrap_or_else(|e| fatal(e));
@@ -709,11 +706,10 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 
 fn preview_session(s: &Session, full: bool) {
 	println!(
-		"$ {}  ({}, {} changes)",
+		"$ {}  ({}, {})",
 		s.cmd,
 		when(&s.id),
-		s.entries
-			.len()
+		changes(s)
 	);
 	let shown = if full {
 		s.entries
