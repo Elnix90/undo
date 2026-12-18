@@ -34,6 +34,10 @@ install_once
 [ "$(grep -F -x -c "source \"$PREFIX/share/undo/undo.bash\"" "$RC")" -eq 1 ]
 printf '# keep this user setting\n' >>"$RC"
 
+HOME=$HOME XDG_DATA_HOME=$HOME/.local/share UNDO_HOOK=fish "$BIN" doctor >"$TMP/doctor"
+grep -F '[ok  ] capture:' "$TMP/doctor" >/dev/null
+grep -F '[ok  ] restore:' "$TMP/doctor" >/dev/null
+
 printf 'before\n' >"$TMP/work/file"
 (
 	cd "$TMP/work"
