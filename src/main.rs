@@ -1,9 +1,6 @@
 //! `undo` - revert what the last shell command did to the filesystem.
 //!
-//! This is a from-scratch Rust port of the Go tool at
-//! <https://github.com/edaywalid/undo>.
-//!
-//! A shell hook (zsh, bash, fish, see `shell/` in the original) arms a
+//! Local shell hooks (zsh, bash, fish) arm a
 //! small `LD_PRELOAD` library around every command. While armed, the
 //! library intercepts destructive libc calls and, before each one goes
 //! through, saves the affected file into a per-command session and
