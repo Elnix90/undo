@@ -1,7 +1,3 @@
-# AGENTS
-
-Working guide for contributors and coding agents.
-
 ## Project layout
 
 - `src/` - Rust CLI
@@ -72,3 +68,4 @@ the hooks.
   change per commit.
 - Never rewrite history. Push only when the user explicitly asks.
 - Do not add planning/checklist files to the repository unless requested.
+- Never commit, never push, only a human can do that.
