@@ -1,0 +1,50 @@
+[tasks.build]
+run = "cargo build --release --locked"
+description = "Build the CLI"
+
+[tasks.test]
+run = "cargo test --all-targets"
+description = "Run Rust tests"
+
+[tasks.lint]
+run = "cargo clippy --all-targets -- -D warnings"
+description = "Run Clippy"
+
+[tasks.format]
+run = "cargo fmt --check"
+description = "Check Rust formatting"
+
+[tasks.shell]
+run = [
+  "for f in scripts/*.sh tests/*.sh; do sh -n \"$f\" || exit; done",
+  "bash -n shell/undo.bash",
+  "if command -v zsh >/dev/null 2>&1; then zsh -n shell/undo.zsh; fi",
+  "if command -v fish >/dev/null 2>&1; then fish -n shell/undo.fish; fi",
+]
+description = "Check shell syntax"
+
+[tasks.shellcheck]
+run = "shellcheck scripts/*.sh tests/*.sh"
+description = "Run ShellCheck (optional)"
+
+[tasks.install-test]
+run = "tests/install.sh && tests/bootstrap.sh"
+description = "Test install and curl bootstrap"
+
+[tasks.check]
+depends = ["format", "lint", "shell", "test", "install-test"]
+description = "Run all checks"
+
+[tasks.install]
+run = "./scripts/install.sh"
+interactive = true
+description = "Build and install undo"
+
+[tasks.uninstall]
+run = "./scripts/uninstall.sh"
+interactive = true
+description = "Remove undo and its shell hook"
+
+[tasks.clean]
+run = "cargo clean"
+description = "Remove build artifacts"
