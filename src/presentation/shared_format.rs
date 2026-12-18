@@ -113,7 +113,14 @@ pub fn list_row(s: &Session) {
 		" "
 	};
 	let command = truncate(&s.cmd, 60);
-	line(format!("{} {}  {}  {}  {}", paint(mark, Style::new().yellow()), short_id(&s.id), when(&s.id), changes(s, true), cmd(&command)));
+	line(format!(
+		"{} {}  {}  {}  {}",
+		paint(mark, Style::new().yellow()),
+		short_id(&s.id),
+		when(&s.id),
+		changes(s, true),
+		cmd(&command)
+	));
 }
 
 /// One `undo -i` row: index, mark, time, count, truncated dimmed command.
