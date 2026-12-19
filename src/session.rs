@@ -511,17 +511,28 @@ mod tests {
 	}
 
 	/// Restores an env var on drop so tests do not leak into each other.
-	struct EnvGuard(&'static str, std::path::PathBuf);
+	///
+	/// `set_var`/`remove_var` touch the whole process, and tests run in
+	/// parallel threads, so a guard dropped by one test would strip the
+	/// var from another still using it. A static lock serializes the
+	/// guard tests against each other.
+	static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+	struct EnvGuard {
+		k: &'static str,
+		v: std::path::PathBuf,
+		_lock: std::sync::MutexGuard<'static, ()>,
+	}
 	impl EnvGuard {
 		fn new(k: &'static str, v: std::path::PathBuf) -> Self {
+			let lock = ENV_LOCK.lock().unwrap();
 			std::env::set_var(k, &v);
-			EnvGuard(k, v)
+			EnvGuard { k, v, _lock: lock }
 		}
 	}
 	impl Drop for EnvGuard {
 		fn drop(&mut self) {
-			std::env::remove_var(self.0);
-			let _ = std::fs::remove_dir_all(&self.1);
+			std::env::remove_var(self.k);
+			let _ = std::fs::remove_dir_all(&self.v);
 		}
 	}
 }
