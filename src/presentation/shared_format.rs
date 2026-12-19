@@ -68,7 +68,7 @@ fn truncate(s: &str, max: usize) -> String {
 		return s.to_string();
 	}
 	let mut s = s[..max - 3].to_string();
-	s.push_str("…");
+	s.push('…');
 	s
 }
 

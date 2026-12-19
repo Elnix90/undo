@@ -7,10 +7,9 @@ pub fn revert_prompt(dir: &Direction) -> String {
 		Direction::Undo => "\nRevert? [y/N] ",
 		Direction::Redo => "\nRe-apply this? [y/N] ",
 	};
-
-	format!("{}", paint(promt_raw, Style::new().bold().bright_magenta()))
+	paint(promt_raw, Style::new().bold().bright_magenta()).to_string()
 }
 
 pub fn interactive_prompt() -> String {
-	format!("{}", paint("\nsession [1]: ", Style::new().bold().bright_magenta()))
+	paint("\nsession [1]: ", Style::new().bold().bright_magenta()).to_string()
 }

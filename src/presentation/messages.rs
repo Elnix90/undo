@@ -12,7 +12,7 @@ pub fn command_running(s: &Session) {
 }
 
 pub fn more_lines(s: &Session, shown: usize) {
-	let display_remaining_msg = format!("undo show {}", &s.id);
+	let display_remaining_msg = format!("undo show {}", s.id);
 	let remaining = (s.entries.len() - shown).to_string();
 	line(format!(
 		"   … and {} more ({})",
