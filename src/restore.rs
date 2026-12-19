@@ -443,6 +443,7 @@ mod tests {
 			undone: false,
 			undone_at: None,
 			done: true,
+			aborted: false,
 			pid: 0,
 			degraded: String::new(),
 			entries,

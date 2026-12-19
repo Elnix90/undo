@@ -107,6 +107,8 @@ pub fn preview_header(s: &Session) {
 pub fn list_row(s: &Session) {
 	let mark = if s.undone {
 		"u"
+	} else if s.aborted {
+		"a"
 	} else if !s.degraded.is_empty() {
 		"!"
 	} else {
@@ -125,7 +127,13 @@ pub fn list_row(s: &Session) {
 
 /// One `undo -i` row: index, mark, time, count, truncated dimmed command.
 pub fn interactive_row(i: usize, s: &Session) {
-	let mark = if s.undone { "u" } else { " " };
+	let mark = if s.undone {
+		"u"
+	} else if s.aborted {
+		"a"
+	} else {
+		" "
+	};
 	let command = truncate(&s.cmd, 60);
 	line(format!("{:2} {mark} {}  {}  {}", i + 1, when(&s.id), changes(s, true), cmd(&command)));
 }

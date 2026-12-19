@@ -14,7 +14,7 @@
 use crate::cli::Command;
 use crate::journal;
 use crate::presentation::messages::{command_running, more_lines, session_already_undone};
-use crate::presentation::prompts::{interactive_prompt, revert_prompt};
+use crate::presentation::prompts::{aborted_prompt, interactive_prompt, revert_prompt};
 use crate::presentation::shared_format::{
 	aborted, blank, capture_report, entry_line, error_line, interactive_row, line, list_row, preview_header, session_header, show_cmd, status, write_err, write_out,
 };
@@ -24,11 +24,13 @@ use crate::util;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command as Proc;
 use std::process::Stdio;
+
+use libc::SIGINT;
 
 /// Prints an error to stderr with the `undo:` prefix and exits.
 ///
@@ -51,16 +53,87 @@ fn env_int(name: &str, def: i64) -> i64 {
 	}
 }
 
+/// Reads one prompt answer: a raw `read` on fd 0, not `BufReader::read_line`.
+///
+/// `BufReader` retries a syscall interrupted by the no-op SIGINT handler,
+/// so a Ctrl+C at a blocked prompt would hang there forever instead of
+/// ending the read. The raw loop lets EINTR end it with an empty answer,
+/// which reads as "no".
 fn read_line(prompt: String) -> String {
 	write_out(prompt);
 	let _ = io::stdout().flush();
-	let mut line = String::new();
-	let _ = io::stdin().lock().read_line(&mut line);
-	line.trim().to_string()
+	let mut line = Vec::new();
+	let mut byte = [0u8; 1];
+	loop {
+		let r = unsafe { libc::read(libc::STDIN_FILENO, byte.as_mut_ptr() as *mut libc::c_void, 1) };
+		match r {
+			0 => break,
+			-1 => break,
+			_ => {
+				if byte[0] == b'\n' {
+					break;
+				}
+				line.push(byte[0]);
+			}
+		}
+	}
+	String::from_utf8_lossy(&line).trim().to_string()
+}
+
+/// Ctrl+C at a confirmation prompt interrupts the blocked read instead of
+/// killing undo silently: the empty answer reads as "no", so the caller
+/// prints `aborted`.
+#[cfg(unix)]
+extern "C" fn ignore_sigint(_: libc::c_int) {}
+
+/// Installs the no-op SIGINT handler and returns the previous disposition
+/// so `confirm` can restore it.
+#[cfg(unix)]
+fn catch_sigint() -> libc::sigaction {
+	// sa_sigaction holds a raw sighandler_t (usize), not a boxed fn.
+	let mut new: libc::sigaction = unsafe { std::mem::zeroed() };
+	new.sa_flags = 0;
+	new.sa_sigaction = ignore_sigint as *const libc::sighandler_t as usize;
+	let mut old: libc::sigaction = unsafe { std::mem::zeroed() };
+	unsafe { libc::sigaction(SIGINT, &new, &mut old) };
+	old
+}
+
+/// Saves the terminal settings with echo off, returning the previous ones.
+///
+/// The tty echoes the signal character it receives, so a Ctrl+C at the
+/// prompt would leave a stray `^C` on screen. Echo off for the duration of
+/// the answer suppresses that. stdin is not always a tty (piped, fifo),
+/// where there is nothing to echo anyway; then this is a no-op.
+#[cfg(unix)]
+fn echo_off() -> Option<libc::termios> {
+	let mut old: libc::termios = unsafe { std::mem::zeroed() };
+	// SAFETY: tcgetattr writes the terminal's line settings into `old`.
+	if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut old) } != 0 {
+		return None;
+	}
+	let mut new = old;
+	new.c_lflag &= !libc::ECHO;
+	// SAFETY: tcsetattr applies `new` to the terminal.
+	unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &new) };
+	Some(old)
 }
 
 fn confirm(prompt: String) -> bool {
+	#[cfg(unix)]
+	let old = catch_sigint();
+	#[cfg(unix)]
+	let echo = echo_off();
 	let a = read_line(prompt).to_lowercase();
+	#[cfg(unix)]
+	if let Some(ref prev) = echo {
+		// SAFETY: restore the terminal settings saved before the prompt.
+		unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, prev) };
+	}
+	#[cfg(unix)]
+	unsafe {
+		libc::sigaction(SIGINT, &old, std::ptr::null_mut());
+	}
 	a == "y" || a == "yes"
 }
 
@@ -137,11 +210,12 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 				#[cfg(unix)]
 				{
 					use std::os::unix::process::ExitStatusExt;
+					// Ctrl+C killed the command: mark the session aborted so
+					// a bare `undo` knows its capture is partial, not complete.
+					if st.signal() == Some(SIGINT) {
+						let _ = s.mark_aborted();
+					}
 					128 + st.signal().unwrap_or(0)
-				}
-				#[cfg(not(unix))]
-				{
-					1
 				}
 			}
 		},
@@ -525,6 +599,9 @@ pub fn cmd_interactive(opts: Options, yes: bool) {
 	if s.undone {
 		line("\nthis session is undone; selecting it will re-apply the changes");
 	}
+	if s.aborted && dir == Direction::Undo {
+		line("\nthis session was interrupted; its changes are partial");
+	}
 
 	blank();
 	show_cmd(s);
@@ -619,6 +696,14 @@ pub fn cmd_apply(s: Session, dir: Direction, opts: Options, yes: bool) {
 	}
 
 	preview_session(&s, opts.dry_run);
+
+	// An aborted capture is partial: warn and ask before replaying it.
+	// `--yes` covers both confirmations, so it only applies when it is
+	// the user's own flag, not an interactive pick that already confirmed.
+	if s.aborted && dir == Direction::Undo && !opts.dry_run && !yes && !confirm(aborted_prompt()) {
+		aborted();
+		return;
+	}
 
 	if !opts.dry_run && !yes {
 		let prompt = revert_prompt(&dir);

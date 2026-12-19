@@ -10,6 +10,13 @@ pub fn revert_prompt(dir: &Direction) -> String {
 	paint(promt_raw, Style::new().bold().bright_magenta()).to_string()
 }
 
+/// The confirmation shown when reverting a session SIGINT interrupted.
+/// An aborted capture holds pre-images only; replaying them is a guess,
+/// so the user is asked before it happens.
+pub fn aborted_prompt() -> String {
+	paint("\nthis session was interrupted; its changes are partial. revert anyway? [y/N] ", Style::new().bold().bright_magenta()).to_string()
+}
+
 pub fn interactive_prompt() -> String {
 	paint("\nsession [1]: ", Style::new().bold().bright_magenta()).to_string()
 }

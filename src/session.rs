@@ -44,6 +44,8 @@ pub struct Session {
 	pub undone_at: Option<jiff::Timestamp>,
 	/// Whether the session's command has finished (has a `done` marker).
 	pub done: bool,
+	/// Whether the command was interrupted by SIGINT (has an `aborted` marker).
+	pub aborted: bool,
 	/// PID of the shell or runner process, 0 for old-format sessions.
 	pub pid: i32,
 	/// Why the shim stopped recording, empty if it never did.
@@ -89,6 +91,7 @@ fn load(dir: &Path) -> io::Result<Session> {
 		undone: false,
 		undone_at: None,
 		done: false,
+		aborted: false,
 		pid: 0,
 		degraded: String::new(),
 		entries: Vec::new(),
@@ -116,6 +119,10 @@ fn load(dir: &Path) -> io::Result<Session> {
 
 	if fs::metadata(dir.join("done")).is_ok() {
 		s.done = true;
+	}
+
+	if fs::metadata(dir.join("aborted")).is_ok() {
+		s.aborted = true;
 	}
 
 	if let Ok(b) = fs::read(dir.join("pid")) {
@@ -166,6 +173,12 @@ impl Session {
 	/// Writes the `done` marker, recording that the command finished.
 	pub fn mark_done(&self) -> io::Result<()> {
 		fs::write(self.dir.join("done"), b"")
+	}
+
+	/// Writes the `aborted` marker, recording that SIGINT interrupted the
+	/// command, so the session's capture is partial rather than complete.
+	pub fn mark_aborted(&self) -> io::Result<()> {
+		fs::write(self.dir.join("aborted"), b"")
 	}
 
 	/// Deletes the session directory and all its backups.
@@ -369,6 +382,7 @@ pub fn create(cmd: &str) -> io::Result<Session> {
 		undone: false,
 		undone_at: None,
 		done: false,
+		aborted: false,
 		pid: pid as i32,
 		degraded: String::new(),
 		entries: Vec::new(),
@@ -482,6 +496,18 @@ mod tests {
 
 		s.remove().unwrap();
 		assert!(!s.dir.exists());
+	}
+
+	#[test]
+	fn aborted_marker_sets_the_flag() {
+		let _guard = EnvGuard::new("UNDO_DATA_DIR", std::env::temp_dir().join("undo-abort-test"));
+		let s = create("touch hello.txt").unwrap();
+		fs::write(s.dir.join("aborted"), b"").unwrap();
+
+		let loaded = load(&s.dir).unwrap();
+		assert!(loaded.aborted);
+
+		s.remove().unwrap();
 	}
 
 	/// Restores an env var on drop so tests do not leak into each other.
