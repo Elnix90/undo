@@ -14,8 +14,12 @@ run = "cargo clippy --all-targets -- -D warnings"
 description = "Run Clippy"
 
 [tasks.format]
-run = "cargo fmt"
+run = "cargo fmt --check"
 description = "Check Rust formatting"
+
+[tasks.fmt]
+run = "cargo fmt"
+description = "Apply rustfmt formatting"
 
 [tasks.shell]
 run = [

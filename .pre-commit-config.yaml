@@ -15,12 +15,18 @@ repos:
       - id: mixed-line-ending
         args: ["--fix=lf"]
 
-  # Rust: formatting
+  # Rust: formatting and linting
   - repo: local
     hooks:
       - id: rustfmt
         name: rustfmt
         entry: mise exec -- cargo fmt --check --
+        language: system
+        pass_filenames: false
+        types: [rust]
+      - id: clippy
+        name: clippy
+        entry: mise exec -- cargo clippy --all-targets -- -D warnings
         language: system
         pass_filenames: false
         types: [rust]
