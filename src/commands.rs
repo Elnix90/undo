@@ -99,37 +99,13 @@ fn catch_sigint() -> libc::sigaction {
 	old
 }
 
-/// Saves the terminal settings with echo off, returning the previous ones.
-///
-/// The tty echoes the signal character it receives, so a Ctrl+C at the
-/// prompt would leave a stray `^C` on screen. Echo off for the duration of
-/// the answer suppresses that. stdin is not always a tty (piped, fifo),
-/// where there is nothing to echo anyway; then this is a no-op.
-#[cfg(unix)]
-fn echo_off() -> Option<libc::termios> {
-	let mut old: libc::termios = unsafe { std::mem::zeroed() };
-	// SAFETY: tcgetattr writes the terminal's line settings into `old`.
-	if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut old) } != 0 {
-		return None;
-	}
-	let mut new = old;
-	new.c_lflag &= !libc::ECHO;
-	// SAFETY: tcsetattr applies `new` to the terminal.
-	unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &new) };
-	Some(old)
-}
-
+/// Asks a yes/no question on stdin. Ctrl+C interrupts the read, which
+/// reads as "no", so the caller prints `aborted`; echo stays on so the
+/// typed answer is visible.
 fn confirm(prompt: String) -> bool {
 	#[cfg(unix)]
 	let old = catch_sigint();
-	#[cfg(unix)]
-	let echo = echo_off();
 	let a = read_line(prompt).to_lowercase();
-	#[cfg(unix)]
-	if let Some(ref prev) = echo {
-		// SAFETY: restore the terminal settings saved before the prompt.
-		unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, prev) };
-	}
 	#[cfg(unix)]
 	unsafe {
 		libc::sigaction(SIGINT, &old, std::ptr::null_mut());
