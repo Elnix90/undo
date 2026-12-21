@@ -3,6 +3,12 @@
 # Needs bash >= 5 (EPOCHREALTIME).
 
 [[ -n ${EPOCHREALTIME-} ]] || return 0
+
+# Load settings before applying defaults: the config can set data_dir, keep,
+# ignore patterns, and `lib` for the shim below. Environment values still win.
+if command -v undo >/dev/null 2>&1; then
+    eval "$(command undo config --shell 2>/dev/null)"
+fi
 : "${UNDO_DATA_DIR:=${XDG_DATA_HOME:-$HOME/.local/share}/undo}"
 : "${UNDO_KEEP:=30}"
 
@@ -27,15 +33,6 @@ unset _undo_bindir
 # backups may hold copies of sensitive files: keep the store private
 mkdir -p -- "$UNDO_DATA_DIR/sessions" 2>/dev/null
 chmod 700 -- "$UNDO_DATA_DIR" "$UNDO_DATA_DIR/sessions" 2>/dev/null
-
-# extra ignore patterns from the config file, colon-joined for the shim.
-# The shim always ignores node_modules/.cache/__pycache__/.git on top.
-: "${UNDO_IGNORE_FILE:=${XDG_CONFIG_HOME:-$HOME/.config}/undo/ignore}"
-if [[ -z ${UNDO_IGNORE-} && -r $UNDO_IGNORE_FILE ]]; then
-    _undo_ig=$(grep -vE '^[[:space:]]*(#|$)' "$UNDO_IGNORE_FILE" 2>/dev/null | paste -sd: -)
-    [[ -n $_undo_ig ]] && export UNDO_IGNORE=$_undo_ig
-    unset _undo_ig
-fi
 
 _undo_at_prompt=1
 

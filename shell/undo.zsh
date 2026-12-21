@@ -3,6 +3,11 @@
 
 zmodload zsh/datetime 2>/dev/null
 
+# Load settings before applying defaults: the config can set data_dir, keep,
+# ignore patterns, and `lib` for the shim below. Environment values still win.
+if (( $+commands[undo] )); then
+    eval "$(command undo config --shell 2>/dev/null)"
+fi
 : ${UNDO_DATA_DIR:=${XDG_DATA_HOME:-$HOME/.local/share}/undo}
 : ${UNDO_KEEP:=30}
 
@@ -28,16 +33,6 @@ unset _undo_bindir
 # backups may hold copies of sensitive files: keep the store private
 command mkdir -p -- $UNDO_DATA_DIR/sessions 2>/dev/null
 command chmod 700 -- $UNDO_DATA_DIR $UNDO_DATA_DIR/sessions 2>/dev/null
-
-# extra ignore patterns from the config file, colon-joined for the shim.
-# The shim always ignores node_modules/.cache/__pycache__/.git on top.
-: ${UNDO_IGNORE_FILE:=${XDG_CONFIG_HOME:-$HOME/.config}/undo/ignore}
-if [[ -z ${UNDO_IGNORE-} && -r $UNDO_IGNORE_FILE ]]; then
-    local -a _undo_pats
-    _undo_pats=(${(f)"$(command grep -vE '^[[:space:]]*(#|$)' $UNDO_IGNORE_FILE 2>/dev/null)"})
-    (( ${#_undo_pats} )) && export UNDO_IGNORE=${(j.:.)_undo_pats}
-    unset _undo_pats
-fi
 
 # Optional: re-exec zsh with the shim preloaded so redirections done by the
 # shell itself (echo x > file) are captured too. Set UNDO_CAPTURE_SHELL=1

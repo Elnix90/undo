@@ -12,6 +12,7 @@
 //! entries and reuses the same line prompt.
 
 use crate::cli::Command;
+use crate::config;
 use crate::journal;
 use crate::presentation::messages::{command_running, more_lines, session_already_undone};
 use crate::presentation::prompts::{aborted_prompt, interactive_prompt, revert_prompt};
@@ -40,17 +41,6 @@ use libc::SIGINT;
 pub fn fatal(msg: impl std::fmt::Display) -> ! {
 	error_line(format!("undo: {msg}"));
 	std::process::exit(1);
-}
-
-/// Reads an environment variable as a positive i64, falling back to `def`.
-fn env_int(name: &str, def: i64) -> i64 {
-	match env::var(name) {
-		Ok(v) => match v.parse::<i64>() {
-			Ok(n) if n > 0 => n,
-			_ => def,
-		},
-		Err(_) => def,
-	}
 }
 
 /// Reads one prompt answer: a raw `read` on fd 0, not `BufReader::read_line`.
@@ -216,8 +206,9 @@ pub fn cmd_run(argv: &[String]) -> i32 {
 
 /// `undo gc` - prune old, empty, and oversized sessions.
 pub fn cmd_gc(auto: bool) {
-	let keep = env_int("UNDO_KEEP", 30) as usize;
-	let max_bytes = env_int("UNDO_MAX_STORE", 1 << 30) as u64;
+	let cfg = config::get();
+	let keep = cfg.keep();
+	let max_bytes = cfg.max_store();
 	let removed = session::gc(keep, max_bytes).unwrap_or_else(|e| fatal(e));
 	if !auto {
 		line(format!("removed {removed} session(s)"));
@@ -373,7 +364,8 @@ fn check_round_trip(worst: &mut u8, shim: &str) {
 		return;
 	}
 
-	let s = match session::create("undo doctor self-test") {
+	// Not prefixed with "undo": ignore_commands must not skip the self-test.
+	let s = match session::create("doctor self-test") {
 		Ok(s) => s,
 		Err(e) => {
 			*worst = 2;
@@ -726,6 +718,28 @@ pub fn cmd_revert_latest(opts: Options, yes: bool) {
 	cmd_apply(s, Direction::Undo, opts, yes);
 }
 
+/// `undo config` - show the effective config or emit hook assignments.
+pub fn cmd_config(shell: bool, fish: bool) {
+	if shell {
+		write_out(config::get().to_shell(fish));
+		return;
+	}
+	let c = config::get();
+	line(format!("config: {}", config::path().display()));
+	line(format!("data_dir: {}", c.data_dir().display()));
+	line(format!("keep: {}", c.keep()));
+	line(format!("max_store: {}", c.max_store()));
+	line(format!("max_bytes: {}", c.max_bytes()));
+	line(format!("max_session: {}", c.max_session()));
+	line(format!("min_free: {}", c.min_free()));
+	line(format!("default_ignore: {}", c.default_ignore()));
+	line(format!("ignore: {}", c.ignore().join(":")));
+	line(format!("ignore_commands: {}", c.ignore_commands().join(":")));
+	line(format!("debug: {}", c.debug()));
+	line(format!("capture_shell: {}", c.capture_shell()));
+	line(format!("lib: {}", c.lib().map(|p| p.display().to_string()).unwrap_or_else(|| "auto".to_string())));
+}
+
 /// Returns the dispatch entry point: handle every subcommand.
 pub fn dispatch(cmd: Command, opts: Options, yes: bool) {
 	match cmd {
@@ -737,17 +751,16 @@ pub fn dispatch(cmd: Command, opts: Options, yes: bool) {
 		Command::Gc { auto } => cmd_gc(auto),
 		Command::Purge => cmd_purge(yes, opts.force),
 		Command::Doctor => cmd_doctor(),
+		Command::Config { shell, fish } => cmd_config(shell, fish),
 		Command::Run { .. } => unreachable!("run is intercepted before dispatch"),
 	}
 }
 
-/// Locates `libundo.so`: env override, install layouts relative to the
-/// binary, then the usual system paths.
+/// Locates `libundo.so`: env or config override, install layouts relative
+/// to the binary, then the usual system paths.
 fn find_shim() -> Option<String> {
-	if let Ok(p) = env::var("UNDO_LIB") {
-		if !p.is_empty() {
-			return Some(p);
-		}
+	if let Some(p) = config::get().lib() {
+		return Some(p.to_string_lossy().into_owned());
 	}
 	let mut candidates: Vec<PathBuf> = Vec::new();
 	if let Ok(exe) = env::current_exe() {
@@ -795,6 +808,11 @@ fn armed_env(session_dir: &Path, shim: &str) -> Vec<(String, String)> {
 		.collect();
 	if !preload_set {
 		env.push(("LD_PRELOAD".to_string(), shim.to_string()));
+	}
+	// `undo run` has no hook to export the config, so pass the effective
+	// shim settings directly; existing environment values still win.
+	for (key, value) in config::get().shim_pairs() {
+		env.push((key.to_string(), value));
 	}
 	env.push(("UNDO_SESSION".to_string(), session_dir.to_string_lossy().into_owned()));
 	env

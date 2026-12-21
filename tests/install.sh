@@ -31,6 +31,12 @@ install_once
 [ -f "$DESTDIR$PREFIX/share/fish/vendor_completions.d/undo.fish" ]
 VERSION=$(awk -F\" '/^version = "/ {print $2; exit}' "$ROOT/Cargo.toml")
 "$BIN" --version | grep -F -x "undo $VERSION" >/dev/null
+CFG=$HOME/.config/undo/undo.toml
+[ -f "$CFG" ]
+grep -F -x -q 'ignore_commands = ["undo"]' "$CFG"
+printf '\n# user edit\n' >>"$CFG"
+install_once
+grep -F -x -q '# user edit' "$CFG"
 [ "$(grep -F -x -c '# added by undo' "$RC")" -eq 1 ]
 [ "$(grep -F -x -c "source \"$PREFIX/share/undo/undo.bash\"" "$RC")" -eq 1 ]
 printf '# keep this user setting\n' >>"$RC"
@@ -47,6 +53,22 @@ printf 'before\n' >"$TMP/work/file"
 [ "$(cat "$TMP/work/file")" = after ]
 HOME=$HOME XDG_DATA_HOME=$HOME/.local/share "$BIN" --yes
 [ "$(cat "$TMP/work/file")" = before ]
+
+# the shim reads ignore_commands from the config, not just from env
+IGNORE_HOME=$TMP/ignore-home
+mkdir -p "$IGNORE_HOME/.config/undo" "$IGNORE_HOME/.local/share" "$TMP/ignore-work"
+printf 'ignore_commands = ["sh"]\n' >"$IGNORE_HOME/.config/undo/undo.toml"
+printf 'before\n' >"$TMP/ignore-work/file"
+(
+	cd "$TMP/ignore-work"
+	HOME=$IGNORE_HOME XDG_DATA_HOME=$IGNORE_HOME/.local/share \
+		UNDO_LIB=$DESTDIR$PREFIX/lib/undo/libundo.so \
+		"$BIN" run -- sh -c 'printf after > file'
+)
+[ "$(cat "$TMP/ignore-work/file")" = after ]
+HOME=$IGNORE_HOME XDG_DATA_HOME=$IGNORE_HOME/.local/share "$BIN" list \
+	>"$TMP/ignore-list"
+grep -F 'no sessions recorded' "$TMP/ignore-list" >/dev/null
 
 HOME=$HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
 	"$ROOT/scripts/uninstall.sh" --prefix "$PREFIX"
@@ -68,6 +90,7 @@ done
 ! grep -F -x -q "source \"$PREFIX/share/undo/undo.bash\"" "$RC"
 grep -F -x -q '# keep this user setting' "$RC"
 [ -d "$HOME/.local/share/undo" ]
+[ -f "$CFG" ]
 
 FISH_HOME=$TMP/fish-home
 FISH_CONFIG=$TMP/fish-config
@@ -87,6 +110,10 @@ if command -v fish >/dev/null 2>&1; then
 		fish --no-config -c "source \"$DESTDIR$FISH_PREFIX/share/undo/undo.fish\"; command -s undo" \
 		>"$TMP/fish-undo-path"
 	[ "$(cat "$TMP/fish-undo-path")" = "$DESTDIR$FISH_PREFIX/bin/undo" ]
+	# fish eval must keep each config line separate: a list here breaks the store
+	FISH_DATA_COUNT=$(HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG \
+		fish --no-config -c "source \"$DESTDIR$FISH_PREFIX/share/undo/undo.fish\"; echo (count \$UNDO_DATA_DIR)")
+	[ "$FISH_DATA_COUNT" = 1 ]
 fi
 HOME=$FISH_HOME XDG_CONFIG_HOME=$FISH_CONFIG DESTDIR=$DESTDIR \
 	"$ROOT/scripts/uninstall.sh" --prefix "$FISH_PREFIX"

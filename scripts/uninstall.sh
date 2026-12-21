@@ -6,7 +6,7 @@ usage() {
 usage: scripts/uninstall.sh [--prefix DIR]
 
 Removes undo, its shim, hooks, completions, and hook lines added to shell
-configuration files. Session history is kept.
+configuration files. Session history and ~/.config/undo/undo.toml are kept.
 EOF
 }
 
@@ -94,4 +94,4 @@ remove_hook "$HOME/.zshrc" "source \"$PREFIX/share/undo/undo.zsh\""
 remove_hook "$HOME/.bashrc" "source \"$PREFIX/share/undo/undo.bash\""
 remove_hook "${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" "source \"$PREFIX/share/undo/undo.fish\""
 
-say "removed installed files; session history was kept"
+say "removed installed files; session history and config were kept"

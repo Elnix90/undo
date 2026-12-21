@@ -54,23 +54,12 @@ pub struct Session {
 	pub entries: Vec<journal::Entry>,
 }
 
-/// The directory keeping the sessions, honoring `UNDO_DATA_DIR`.
+/// The directory keeping the sessions.
 ///
-/// Preference order: `UNDO_DATA_DIR` if set, otherwise `XDG_DATA_HOME`,
-/// otherwise `~/.local/share`, each with `undo/sessions` appended.
+/// Comes from `UNDO_DATA_DIR`, then `data_dir` in `undo.toml`, then
+/// `XDG_DATA_HOME` or `~/.local/share`, with `sessions` appended.
 pub fn root() -> PathBuf {
-	if let Some(d) = std::env::var_os("UNDO_DATA_DIR") {
-		if !d.is_empty() {
-			return Path::new(&d).join("sessions");
-		}
-	}
-	if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
-		if !base.is_empty() {
-			return Path::new(&base).join("undo").join("sessions");
-		}
-	}
-	let home = std::env::var_os("HOME").unwrap_or_default();
-	Path::new(&home).join(".local").join("share").join("undo").join("sessions")
+	crate::config::get().data_dir().join("sessions")
 }
 
 /// Reads a single session directory into a [`Session`].

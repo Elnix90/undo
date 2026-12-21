@@ -1,6 +1,12 @@
 # undo.fish - arm the undo shim around every interactive command.
 # Installed and added to config.fish by scripts/install.sh.
 
+# Load settings before applying defaults: the config can set data_dir, keep,
+# ignore patterns, and `lib` for the shim below. Environment values still win.
+# `string collect` keeps each emitted line a separate eval statement.
+if command -q undo
+    eval (command undo config --shell --fish 2>/dev/null | string collect)
+end
 set -q UNDO_DATA_DIR; or set -g UNDO_DATA_DIR (set -q XDG_DATA_HOME; and echo $XDG_DATA_HOME; or echo $HOME/.local/share)/undo
 set -q UNDO_KEEP; or set -g UNDO_KEEP 30
 
@@ -31,14 +37,6 @@ end
 # backups may hold copies of sensitive files: keep the store private
 command mkdir -p $UNDO_DATA_DIR/sessions 2>/dev/null
 command chmod 700 $UNDO_DATA_DIR $UNDO_DATA_DIR/sessions 2>/dev/null
-
-# extra ignore patterns from the config file, colon-joined for the shim.
-# The shim always ignores node_modules/.cache/__pycache__/.git on top.
-set -q UNDO_IGNORE_FILE; or set -g UNDO_IGNORE_FILE (set -q XDG_CONFIG_HOME; and echo $XDG_CONFIG_HOME; or echo $HOME/.config)/undo/ignore
-if not set -q UNDO_IGNORE; and test -r "$UNDO_IGNORE_FILE"
-    set -l pats (command grep -vE '^[[:space:]]*(#|$)' $UNDO_IGNORE_FILE 2>/dev/null)
-    test (count $pats) -gt 0; and set -gx UNDO_IGNORE (string join : $pats)
-end
 
 # lets `undo doctor` tell an inactive hook from a missing install
 set -gx UNDO_HOOK fish

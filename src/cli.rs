@@ -19,6 +19,7 @@
 //! undo gc           prune old, empty, and oversized sessions
 //! undo purge        delete all stored sessions and backups
 //! undo doctor       check the install and run a live capture/restore test
+//! undo config       show effective settings (or --shell for the hooks)
 //! ```
 //!
 //! The four modifiers (`dry_run`, `yes`, `force`, `purge`) are marked
@@ -105,6 +106,17 @@ pub enum Command {
 
 	/// Check the install and run a live capture/restore self-test.
 	Doctor,
+
+	/// Show the effective configuration, or shell-ready assignments.
+	Config {
+		/// Emit assignments instead of a summary.
+		#[arg(long = "shell")]
+		shell: bool,
+
+		/// Emit fish `set -gx` assignments (with --shell).
+		#[arg(long = "fish")]
+		fish: bool,
+	},
 }
 
 impl Cli {

@@ -1,7 +1,7 @@
 ## Project layout
 
 - `src/` - Rust CLI
-- `shim/undo_shim.c` - Linux filesystem capture library
+- `shim/src/` - Rust `libundo.so` capture library (cdylib, built by Cargo)
 - `shell/` - Bash, Zsh, and Fish hooks
 - `completions/` - shell completions
 - `scripts/install.sh`, `scripts/uninstall.sh` - local install and removal
@@ -12,7 +12,7 @@
 
 ## Build, test, lint
 
-Requirements: Linux, Rust/Cargo, a C compiler, and a supported shell for
+Requirements: Linux, Rust/Cargo, and a supported shell for
 interactive capture.
 
 ```sh

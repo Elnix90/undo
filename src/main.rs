@@ -18,6 +18,7 @@
 mod cli;
 mod colors;
 mod commands;
+mod config;
 mod journal;
 mod presentation;
 mod restore;

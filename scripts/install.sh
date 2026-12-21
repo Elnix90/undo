@@ -30,7 +30,7 @@ case "$0" in
 */*) ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd) ;;
 *) ROOT=$PWD ;;
 esac
-if [ ! -f "$ROOT/shim/undo_shim.c" ]; then
+if [ ! -f "$ROOT/shim/src/lib.rs" ]; then
 	command -v curl >/dev/null 2>&1 || fail "curl is required for the one-line installer"
 	command -v tar >/dev/null 2>&1 || fail "tar is required for the one-line installer"
 	bootstrap=$(mktemp -d) || fail "cannot create a temporary directory"
@@ -79,14 +79,9 @@ put() {
 }
 
 command -v cargo >/dev/null 2>&1 || fail "cargo is required"
-CC=${CC:-cc}
-command -v "$CC" >/dev/null 2>&1 || fail "C compiler '$CC' is required"
 
 say "building undo and the filesystem shim"
 (cd "$ROOT" && cargo build --release --locked) || fail "cargo build failed"
-"$CC" -shared -fPIC -O2 -Wall -Wextra \
-	-o "$ROOT/target/release/libundo.so" "$ROOT/shim/undo_shim.c" -ldl -lpthread ||
-	fail "could not build the filesystem shim"
 
 DEST=${DESTDIR:-}
 DEST=${DEST%/}
@@ -99,6 +94,16 @@ put "$ROOT/shell/undo.fish" "$DEST$PREFIX/share/undo/undo.fish" 644
 put "$ROOT/completions/_undo" "$DEST$PREFIX/share/zsh/site-functions/_undo" 644
 put "$ROOT/completions/undo.bash" "$DEST$PREFIX/share/bash-completion/completions/undo" 644
 put "$ROOT/completions/undo.fish" "$DEST$PREFIX/share/fish/vendor_completions.d/undo.fish" 644
+
+# The config is user-owned: install a commented default once, never overwrite.
+CFG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/undo
+CFG_FILE=$CFG_DIR/undo.toml
+if [ -f "$CFG_FILE" ]; then
+	say "keeping existing config at $CFG_FILE"
+else
+	put "$ROOT/config/undo.toml" "$CFG_FILE" 644
+	say "installed default config at $CFG_FILE"
+fi
 
 script=
 rc=

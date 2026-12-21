@@ -1,0 +1,34 @@
+# undo configuration, read by the shim, the CLI, and the shell hooks.
+# Environment variables take precedence over every value here.
+
+# Paths whose changes are never captured. A leading "/" matches an absolute
+# path prefix; any other value matches a whole path component.
+ignore = ["node_modules", "__pycache__", ".git", ".cache"]
+
+# Keep the built-in ignore list on top of the entries above.
+default_ignore = true
+
+# Shell commands that should not be captured. A value matches the command
+# line when it is the whole command or a prefix ending at a word boundary.
+ignore_commands = ["undo", "git", "cargo", "make", "mise", "pre-commit"]
+
+# Directory holding the session store (its "sessions" child is used).
+# data_dir = "/home/you/.local/share/undo"
+
+# How many sessions to keep, and the store budget in bytes.
+keep = 30
+max_store = 1073741824
+
+# Backup limits in bytes: one file, one session, and the free-space floor.
+max_bytes = 268435456
+max_session = 536870912
+min_free = 2147483648
+
+# Log backup failures to stderr.
+debug = false
+
+# Capture redirections done by the shell itself (zsh only, needs a new shell).
+capture_shell = false
+
+# Explicit path to libundo.so; leave unset to use the install locations.
+# lib = "/home/you/.local/lib/undo/libundo.so"
