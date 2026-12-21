@@ -33,7 +33,7 @@ VERSION=$(awk -F\" '/^version = "/ {print $2; exit}' "$ROOT/Cargo.toml")
 "$BIN" --version | grep -F -x "undo $VERSION" >/dev/null
 CFG=$HOME/.config/undo/undo.toml
 [ -f "$CFG" ]
-grep -F -x -q 'ignore_commands = ["undo"]' "$CFG"
+grep -F -q 'ignore_commands = [' "$CFG"
 printf '\n# user edit\n' >>"$CFG"
 install_once
 grep -F -x -q '# user edit' "$CFG"

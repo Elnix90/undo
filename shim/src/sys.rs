@@ -97,7 +97,13 @@ pub fn getenv(name: &'static CStr) -> Option<&'static [u8]> {
 
 /// Size-valued environment variable: `1048576`, `512M`, `1GiB`.
 pub fn getenv_size(name: &'static CStr) -> Option<u64> {
-	let s = getenv(name)?;
+	let mut s = getenv(name)?;
+	while s.first().is_some_and(u8::is_ascii_whitespace) {
+		s = &s[1..];
+	}
+	while s.last().is_some_and(u8::is_ascii_whitespace) {
+		s = &s[..s.len() - 1];
+	}
 	let end = s.iter().position(|c| !c.is_ascii_digit()).unwrap_or(s.len());
 	if end == 0 {
 		return None;
@@ -106,7 +112,10 @@ pub fn getenv_size(name: &'static CStr) -> Option<u64> {
 	for &c in &s[..end] {
 		n = n.checked_mul(10)?.checked_add(u64::from(c - b'0'))?;
 	}
-	let suffix = &s[end..];
+	let mut suffix = &s[end..];
+	while suffix.first().is_some_and(u8::is_ascii_whitespace) {
+		suffix = &suffix[1..];
+	}
 	let mut low = [0u8; 4];
 	if suffix.len() > low.len() {
 		return None;

@@ -13,11 +13,36 @@ pub fn format_unix(secs: u64) -> String {
 	}
 }
 
-/// Renders a byte count the way humans read it: `B`, `KiB` or `MiB`.
+/// Parses a byte count such as `512`, `2M`, `1GiB` or `4 KiB`.
 ///
-/// Used by `undo diff` when reporting how big a saved backup is.
+/// Bare numbers are bytes; suffixes are case-insensitive binary units.
+/// Used for config values and `UNDO_*` size overrides.
+pub fn parse_size(s: &str) -> Option<u64> {
+	let s = s.trim();
+	let digits = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+	let (num, suffix) = s.split_at(digits);
+	if num.is_empty() {
+		return None;
+	}
+	let n: u64 = num.parse().ok()?;
+	let mult = match suffix.trim().to_ascii_lowercase().as_str() {
+		"" | "b" => 1,
+		"k" | "kb" | "kib" => 1 << 10,
+		"m" | "mb" | "mib" => 1 << 20,
+		"g" | "gb" | "gib" => 1 << 30,
+		"t" | "tb" | "tib" => 1u64 << 40,
+		_ => return None,
+	};
+	n.checked_mul(mult)
+}
+
+/// Renders a byte count the way humans read it: `B`, `KiB`, `MiB`, or larger.
+///
+/// Used by `undo diff` and `undo config`.
 pub fn human_size(n: u64) -> String {
 	match n {
+		n if n >= 1u64 << 40 => format!("{:.1} TiB", n as f64 / (1u64 << 40) as f64),
+		n if n >= 1u64 << 30 => format!("{:.1} GiB", n as f64 / (1u64 << 30) as f64),
 		n if n >= 1 << 20 => format!("{:.1} MiB", n as f64 / (1 << 20) as f64),
 		n if n >= 1 << 10 => format!("{:.1} KiB", n as f64 / (1 << 10) as f64),
 		n => format!("{n} B"),
@@ -46,5 +71,17 @@ mod tests {
 		assert_eq!(human_size(512), "512 B");
 		assert_eq!(human_size(2048), "2.0 KiB");
 		assert_eq!(human_size(3 * 1024 * 1024), "3.0 MiB");
+		assert_eq!(human_size(2u64 << 30), "2.0 GiB");
+	}
+
+	#[test]
+	fn sizes_parse_with_units() {
+		assert_eq!(parse_size("512"), Some(512));
+		assert_eq!(parse_size("2M"), Some(2 << 20));
+		assert_eq!(parse_size("1GiB"), Some(1 << 30));
+		assert_eq!(parse_size("4 KiB"), Some(4 << 10));
+		assert_eq!(parse_size("0"), Some(0));
+		assert_eq!(parse_size("2x"), None);
+		assert_eq!(parse_size("KiB"), None);
 	}
 }

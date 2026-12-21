@@ -1,10 +1,10 @@
 //! User configuration from `undo.toml`.
 //!
 //! The file lives at `UNDO_CONFIG`, or `$XDG_CONFIG_HOME/undo/undo.toml`,
-//! or `~/.config/undo/undo.toml`. The shim reads the same file directly;
-//! here it supplies defaults for values not already set in the environment,
-//! so every existing `UNDO_*` override keeps working.
+//! or `~/.config/undo/undo.toml`. The CLI parses it once and exports the
+//! effective values to the shim; environment variables still win.
 
+use crate::util::parse_size;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -61,6 +61,12 @@ impl Config {
 		self.table()?.get(key)?.as_integer().filter(|n| *n >= 0).map(|n| n as u64)
 	}
 
+	/// A size may be a TOML integer (bytes) or a string like `"4 MiB"`.
+	fn size(&self, key: &str) -> Option<u64> {
+		let v = self.table()?.get(key)?;
+		v.as_integer().filter(|n| *n >= 0).map(|n| n as u64).or_else(|| v.as_str().and_then(parse_size))
+	}
+
 	fn boolean(&self, key: &str) -> Option<bool> {
 		self.table()?.get(key)?.as_bool()
 	}
@@ -96,28 +102,28 @@ impl Config {
 	}
 
 	pub fn max_store(&self) -> u64 {
-		env_uint("UNDO_MAX_STORE")
+		env_size("UNDO_MAX_STORE")
 			.filter(|n| *n > 0)
-			.or_else(|| self.uint("max_store").filter(|n| *n > 0))
+			.or_else(|| self.size("max_store").filter(|n| *n > 0))
 			.unwrap_or(1 << 30)
 	}
 
 	pub fn max_bytes(&self) -> u64 {
-		env_uint("UNDO_MAX_BYTES")
+		env_size("UNDO_MAX_BYTES")
 			.filter(|n| *n > 0)
-			.or_else(|| self.uint("max_bytes").filter(|n| *n > 0))
+			.or_else(|| self.size("max_bytes").filter(|n| *n > 0))
 			.unwrap_or(256 << 20)
 	}
 
 	/// Zero means "no limit", matching the shim's reading of the setting.
 	pub fn min_free(&self) -> u64 {
-		env_uint("UNDO_MIN_FREE").or_else(|| self.uint("min_free")).unwrap_or(2 << 30)
+		env_size("UNDO_MIN_FREE").or_else(|| self.size("min_free")).unwrap_or(2 << 30)
 	}
 
 	/// Zero means "no limit"; the default follows the store budget.
 	pub fn max_session(&self) -> u64 {
-		env_uint("UNDO_MAX_SESSION")
-			.or_else(|| self.uint("max_session"))
+		env_size("UNDO_MAX_SESSION")
+			.or_else(|| self.size("max_session"))
 			.unwrap_or_else(|| self.max_store() / 2)
 	}
 
@@ -225,6 +231,10 @@ fn env_uint(name: &str) -> Option<u64> {
 	env_str(name).and_then(|v| v.parse().ok())
 }
 
+fn env_size(name: &str) -> Option<u64> {
+	env_str(name).and_then(|v| parse_size(&v))
+}
+
 fn env_list(name: &str) -> Option<Vec<String>> {
 	env_str(name).map(|v| v.split(':').filter(|p| !p.is_empty()).map(str::to_string).collect())
 }
@@ -261,7 +271,7 @@ mod tests {
 		let dir = std::env::temp_dir().join(format!("undo-config-test-{}", std::process::id()));
 		std::fs::create_dir_all(&dir).unwrap();
 		let file = dir.join("undo.toml");
-		std::fs::write(&file, "ignore = ['node_modules', '.cache']\nkeep = 7\ndebug = true\nmax_store = 4096\n").unwrap();
+		std::fs::write(&file, "ignore = ['node_modules', '.cache']\nkeep = 7\ndebug = true\nmax_store = '4 KiB'\n").unwrap();
 		let _guard = EnvGuard::new("UNDO_CONFIG", file.to_str().unwrap());
 
 		let c = Config::load();
@@ -279,6 +289,10 @@ mod tests {
 		env::set_var("UNDO_KEEP", "9");
 		assert_eq!(Config::load().keep(), 9);
 		env::remove_var("UNDO_KEEP");
+
+		env::set_var("UNDO_MAX_BYTES", "2MiB");
+		assert_eq!(Config::load().max_bytes(), 2 << 20);
+		env::remove_var("UNDO_MAX_BYTES");
 
 		std::fs::remove_dir_all(&dir).unwrap();
 	}

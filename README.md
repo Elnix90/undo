@@ -56,14 +56,17 @@ default_ignore = true               # keep the built-in ignore list
 ignore_commands = ["undo"]          # commands that are never captured
 data_dir = "~/.local/share/undo"    # session store parent (sessions/ inside)
 keep = 30                           # sessions retained by gc
-max_store = 1073741824              # total store budget in bytes
-max_bytes = 268435456               # largest single backup in bytes
-max_session = 536870912             # per-session backup budget (0 = unlimited)
-min_free = 2147483648               # free-space floor (0 = unlimited)
+max_store = "1GiB"                  # total store budget
+max_bytes = "256MiB"                # largest single backup
+max_session = "512MiB"              # per-session budget (0 = unlimited)
+min_free = "2GiB"                   # free-space floor (0 = unlimited)
 debug = false                       # log backup failures to stderr
 capture_shell = false               # zsh: also capture shell redirections
 # lib = "~/.local/lib/undo/libundo.so"
 ```
+
+Sizes accept `B`, `K`, `M`, `G`, `T` suffixes (and `KiB`, `MiB`, …); bare
+numbers are bytes. The same forms work in the matching `UNDO_*` variables.
 
 The matching environment overrides are `UNDO_IGNORE`,
 `UNDO_DEFAULT_IGNORE`, `UNDO_IGNORE_COMMANDS`, `UNDO_DATA_DIR`, `UNDO_KEEP`,

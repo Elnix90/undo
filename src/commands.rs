@@ -728,10 +728,10 @@ pub fn cmd_config(shell: bool, fish: bool) {
 	line(format!("config: {}", config::path().display()));
 	line(format!("data_dir: {}", c.data_dir().display()));
 	line(format!("keep: {}", c.keep()));
-	line(format!("max_store: {}", c.max_store()));
-	line(format!("max_bytes: {}", c.max_bytes()));
-	line(format!("max_session: {}", c.max_session()));
-	line(format!("min_free: {}", c.min_free()));
+	line(format!("max_store: {}", crate::util::human_size(c.max_store())));
+	line(format!("max_bytes: {}", crate::util::human_size(c.max_bytes())));
+	line(format!("max_session: {}", crate::util::human_size(c.max_session())));
+	line(format!("min_free: {}", crate::util::human_size(c.min_free())));
 	line(format!("default_ignore: {}", c.default_ignore()));
 	line(format!("ignore: {}", c.ignore().join(":")));
 	line(format!("ignore_commands: {}", c.ignore_commands().join(":")));

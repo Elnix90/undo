@@ -15,14 +15,15 @@ ignore_commands = ["undo", "git", "cargo", "make", "mise", "pre-commit"]
 # Directory holding the session store (its "sessions" child is used).
 # data_dir = "/home/you/.local/share/undo"
 
-# How many sessions to keep, and the store budget in bytes.
+# How many sessions to keep, and the total store budget.
+# Sizes accept B/K/M/G/T suffixes (KiB/MiB/... too); bare numbers are bytes.
 keep = 30
-max_store = 1073741824
+max_store = "1GiB"
 
-# Backup limits in bytes: one file, one session, and the free-space floor.
-max_bytes = 268435456
-max_session = 536870912
-min_free = 2147483648
+# Backup limits: one file, one session, and the free-space floor.
+max_bytes = "256MiB"
+max_session = "512MiB"
+min_free = "2GiB"
 
 # Log backup failures to stderr.
 debug = false
