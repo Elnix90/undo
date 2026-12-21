@@ -8,6 +8,7 @@ trap 'rm -rf "$TMP"' 0 HUP INT TERM
 CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
 RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 HOME=$TMP/home
+XDG_CONFIG_HOME=$TMP/config
 PREFIX=$TMP/prefix
 DESTDIR=$TMP/stage
 BIN=$DESTDIR$PREFIX/bin/undo
@@ -16,7 +17,7 @@ mkdir -p "$HOME" "$TMP/work"
 
 install_once() {
 	printf 'y\n' | CARGO_HOME=$CARGO_HOME RUSTUP_HOME=$RUSTUP_HOME \
-		HOME=$HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
+		HOME=$HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME SHELL=/bin/bash DESTDIR=$DESTDIR \
 		"$ROOT/scripts/install.sh" --prefix "$PREFIX"
 }
 
@@ -31,7 +32,7 @@ install_once
 [ -f "$DESTDIR$PREFIX/share/fish/vendor_completions.d/undo.fish" ]
 VERSION=$(awk -F\" '/^version = "/ {print $2; exit}' "$ROOT/Cargo.toml")
 "$BIN" --version | grep -F -x "undo $VERSION" >/dev/null
-CFG=$HOME/.config/undo/undo.toml
+CFG=$XDG_CONFIG_HOME/undo/undo.toml
 [ -f "$CFG" ]
 grep -F -q 'ignore_commands = [' "$CFG"
 printf '\n# user edit\n' >>"$CFG"
