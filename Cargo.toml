@@ -1,6 +1,6 @@
 [package]
 name = "undo"
-version = "0.1.2"
+version = "1.0.0"
 edition = "2021"
 description = "Revert what the last shell command did to the filesystem"
 license = "MIT"
