@@ -62,12 +62,14 @@ printf 'ignore_commands = ["sh"]\n' >"$IGNORE_HOME/.config/undo/undo.toml"
 printf 'before\n' >"$TMP/ignore-work/file"
 (
 	cd "$TMP/ignore-work"
-	HOME=$IGNORE_HOME XDG_DATA_HOME=$IGNORE_HOME/.local/share \
+	HOME=$IGNORE_HOME XDG_CONFIG_HOME=$IGNORE_HOME/.config \
+		XDG_DATA_HOME=$IGNORE_HOME/.local/share \
 		UNDO_LIB=$DESTDIR$PREFIX/lib/undo/libundo.so \
 		"$BIN" run -- sh -c 'printf after > file'
 )
 [ "$(cat "$TMP/ignore-work/file")" = after ]
-HOME=$IGNORE_HOME XDG_DATA_HOME=$IGNORE_HOME/.local/share "$BIN" list \
+HOME=$IGNORE_HOME XDG_CONFIG_HOME=$IGNORE_HOME/.config \
+	XDG_DATA_HOME=$IGNORE_HOME/.local/share "$BIN" list \
 	>"$TMP/ignore-list"
 grep -F 'no sessions recorded' "$TMP/ignore-list" >/dev/null
 
