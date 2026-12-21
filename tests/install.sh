@@ -29,7 +29,8 @@ install_once
 [ -f "$DESTDIR$PREFIX/share/zsh/site-functions/_undo" ]
 [ -f "$DESTDIR$PREFIX/share/bash-completion/completions/undo" ]
 [ -f "$DESTDIR$PREFIX/share/fish/vendor_completions.d/undo.fish" ]
-"$BIN" --version | grep -F -x 'undo 0.1.0' >/dev/null
+VERSION=$(awk -F\" '/^version = "/ {print $2; exit}' "$ROOT/Cargo.toml")
+"$BIN" --version | grep -F -x "undo $VERSION" >/dev/null
 [ "$(grep -F -x -c '# added by undo' "$RC")" -eq 1 ]
 [ "$(grep -F -x -c "source \"$PREFIX/share/undo/undo.bash\"" "$RC")" -eq 1 ]
 printf '# keep this user setting\n' >>"$RC"
